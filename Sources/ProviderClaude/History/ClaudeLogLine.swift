@@ -10,6 +10,12 @@ struct ClaudeLogLine: Decodable {
         let model: HistoryJSON.Text?
         let usage: Usage?
 
+        init(id: HistoryJSON.Text?, model: HistoryJSON.Text?, usage: Usage?) {
+            self.id = id
+            self.model = model
+            self.usage = usage
+        }
+
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
             id = container.lenient(.id)
@@ -30,6 +36,19 @@ struct ClaudeLogLine: Decodable {
         let cacheWriteSplit: CacheWriteSplit?
         /// `standard` or `fast`. Fast mode multiplies the price.
         let speed: HistoryJSON.Text?
+
+        init(
+            input: HistoryJSON.Count?, output: HistoryJSON.Count?, cacheRead: HistoryJSON.Count?,
+            cacheWrite: HistoryJSON.Count?, cacheWriteSplit: CacheWriteSplit?,
+            speed: HistoryJSON.Text?
+        ) {
+            self.input = input
+            self.output = output
+            self.cacheRead = cacheRead
+            self.cacheWrite = cacheWrite
+            self.cacheWriteSplit = cacheWriteSplit
+            self.speed = speed
+        }
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
@@ -58,16 +77,14 @@ struct ClaudeLogLine: Decodable {
         var total: Int64? {
             let write: Int64? =
                 if let split = cacheWriteSplit, split.isPresent {
-                    TokenRecord.sum([
+                    TokenRecord.sum(
                         HistoryJSON.Count.orZero(split.fiveMinutes),
-                        HistoryJSON.Count.orZero(split.oneHour),
-                    ])
+                        HistoryJSON.Count.orZero(split.oneHour))
                 } else {
                     HistoryJSON.Count.orZero(cacheWrite)
                 }
-            return TokenRecord.sum([
-                input?.value, output?.value, HistoryJSON.Count.orZero(cacheRead), write,
-            ])
+            return TokenRecord.sum(
+                input?.value, output?.value, HistoryJSON.Count.orZero(cacheRead), write)
         }
 
         private enum Keys: String, CodingKey {
@@ -86,6 +103,12 @@ struct ClaudeLogLine: Decodable {
         let fiveMinutes: HistoryJSON.Count?
         let oneHour: HistoryJSON.Count?
         let isPresent: Bool
+
+        init(fiveMinutes: HistoryJSON.Count?, oneHour: HistoryJSON.Count?, isPresent: Bool) {
+            self.fiveMinutes = fiveMinutes
+            self.oneHour = oneHour
+            self.isPresent = isPresent
+        }
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
@@ -108,6 +131,15 @@ struct ClaudeLogLine: Decodable {
     let requestID: String?
     let message: Message?
 
+    init(
+        isAssistant: Bool, timestamp: HistoryJSON.Timestamp?, requestID: String?, message: Message?
+    ) {
+        self.isAssistant = isAssistant
+        self.timestamp = timestamp
+        self.requestID = requestID
+        self.message = message
+    }
+
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Keys.self)
         isAssistant = (container.lenient(.type) as String?) == "assistant"
@@ -128,5 +160,156 @@ struct ClaudeLogLine: Decodable {
         case type, timestamp, message
         case requestID = "requestId"
         case requestIDSnakeCase = "request_id"
+    }
+
+    /// Single-pass streaming UTF-8 parser. Validates every byte as RFC 8259 JSON without
+    /// allocating for non-assistant lines or skipped fields (such as `message.content`).
+    static func parse(_ bytes: UnsafeBufferPointer<UInt8>) -> ClaudeLogLine? {
+        var scanner = JSONLineScanner(bytes)
+        var typeSeen = false
+        var isAssistant = false
+        var timestamp: HistoryJSON.Timestamp?
+        var requestID: HistoryJSON.Text?
+        var requestIDSnake: HistoryJSON.Text?
+        var message: Message?
+
+        let ok = scanner.parseRootObject { key, s in
+            if key.equals("type", in: s) {
+                var slice: JSONLineScanner.StringSlice?
+                guard s.readLenientStringSlice(&slice) else { return false }
+                typeSeen = true
+                isAssistant = slice?.equals("assistant", in: s) ?? false
+                return true
+            }
+            if typeSeen && !isAssistant {
+                return s.skipValue()
+            }
+            if key.equals("timestamp", in: s) {
+                return s.readLenientTimestamp(&timestamp)
+            }
+            if key.equals("requestId", in: s) {
+                return s.readLenientText(&requestID)
+            }
+            if key.equals("request_id", in: s) {
+                return s.readLenientText(&requestIDSnake)
+            }
+            if key.equals("message", in: s) {
+                return parseMessage(&s, into: &message)
+            }
+            return s.skipValue()
+        }
+        guard ok else { return nil }
+        guard isAssistant else {
+            return ClaudeLogLine(isAssistant: false, timestamp: nil, requestID: nil, message: nil)
+        }
+        return ClaudeLogLine(
+            isAssistant: true, timestamp: timestamp,
+            requestID: requestID?.value ?? requestIDSnake?.value, message: message)
+    }
+
+    private static func parseMessage(
+        _ s: inout JSONLineScanner, into out: inout Message?
+    ) -> Bool {
+        if s.consumeNull() {
+            out = nil
+            return true
+        }
+        guard s.isNextObject else {
+            out = nil
+            return s.skipValue()
+        }
+        var id: HistoryJSON.Text?
+        var model: HistoryJSON.Text?
+        var usage: Usage?
+        let ok = s.readObject { key, s in
+            if key.equals("id", in: s) {
+                return s.readLenientText(&id)
+            }
+            if key.equals("model", in: s) {
+                return s.readLenientText(&model)
+            }
+            if key.equals("usage", in: s) {
+                return parseUsage(&s, into: &usage)
+            }
+            return s.skipValue()
+        }
+        guard ok else { return false }
+        out = Message(id: id, model: model, usage: usage)
+        return true
+    }
+
+    private static func parseUsage(
+        _ s: inout JSONLineScanner, into out: inout Usage?
+    ) -> Bool {
+        if s.consumeNull() {
+            out = nil
+            return true
+        }
+        guard s.isNextObject else {
+            out = nil
+            return s.skipValue()
+        }
+        var input: HistoryJSON.Count?
+        var output: HistoryJSON.Count?
+        var cacheRead: HistoryJSON.Count?
+        var cacheWrite: HistoryJSON.Count?
+        var cacheWriteSplit: CacheWriteSplit?
+        var speed: HistoryJSON.Text?
+        let ok = s.readObject { key, s in
+            if key.equals("input_tokens", in: s) {
+                return s.readLenientCount(&input)
+            }
+            if key.equals("output_tokens", in: s) {
+                return s.readLenientCount(&output)
+            }
+            if key.equals("cache_read_input_tokens", in: s) {
+                return s.readLenientCount(&cacheRead)
+            }
+            if key.equals("cache_creation_input_tokens", in: s) {
+                return s.readLenientCount(&cacheWrite)
+            }
+            if key.equals("cache_creation", in: s) {
+                return parseCacheWriteSplit(&s, into: &cacheWriteSplit)
+            }
+            if key.equals("speed", in: s) {
+                return s.readLenientText(&speed)
+            }
+            return s.skipValue()
+        }
+        guard ok else { return false }
+        out = Usage(
+            input: input, output: output, cacheRead: cacheRead, cacheWrite: cacheWrite,
+            cacheWriteSplit: cacheWriteSplit, speed: speed)
+        return true
+    }
+
+    private static func parseCacheWriteSplit(
+        _ s: inout JSONLineScanner, into out: inout CacheWriteSplit?
+    ) -> Bool {
+        if s.consumeNull() {
+            out = nil
+            return true
+        }
+        guard s.isNextObject else {
+            out = nil
+            return s.skipValue()
+        }
+        var fiveMinutes: HistoryJSON.Count?
+        var oneHour: HistoryJSON.Count?
+        var isPresent = false
+        let ok = s.readObject { key, s in
+            if key.equals("ephemeral_5m_input_tokens", in: s) {
+                isPresent = true
+                return s.readLenientCount(&fiveMinutes)
+            }
+            if key.equals("ephemeral_1h_input_tokens", in: s) {
+                isPresent = true
+                return s.readLenientCount(&oneHour)
+            }
+            return s.skipValue()
+        }
+        guard ok else { return false }
+        out = CacheWriteSplit(fiveMinutes: fiveMinutes, oneHour: oneHour, isPresent: isPresent)
+        return true
     }
 }

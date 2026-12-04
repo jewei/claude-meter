@@ -18,7 +18,6 @@ struct LocalIdentity: Sendable, Equatable {
     /// Claude Code keeps per-project state in this file too, so it can be very large. The read
     /// scans the file in chunks and keeps only the `oauthAccount` object.
     static let maxFileBytes = 256 * 1024 * 1024
-    private static let chunkBytes = 256 * 1024
 
     let accountUUID: String?
     let organizationUUID: String?
@@ -61,15 +60,21 @@ struct LocalIdentity: Sendable, Equatable {
 
         var scanner = OAuthAccountScanner()
         var offset: Int64 = 0
+        let bufferSize = min(64 * 1024, max(1, Int(min(Int64(maxBytes), info.st_size))))
+        let raw = UnsafeMutableRawBufferPointer.allocate(byteCount: bufferSize, alignment: 1)
+        defer { raw.deallocate() }
+        // A buffer of at least one byte always has an address.
+        guard let rawBase = raw.baseAddress else { return .unreadable }
+        let byteBase = rawBase.assumingMemoryBound(to: UInt8.self)
         while !scanner.isFinished {
             if cancellation?.isCancelled == true { return .unreadable }
-            guard let chunk = try? LocalFile.read(descriptor, from: offset, count: chunkBytes)
+            guard let count = try? LocalFile.readInto(descriptor, from: offset, buffer: raw)
             else { return .unreadable }
-            if chunk.isEmpty { break }
-            offset += Int64(chunk.count)
+            if count == 0 { break }
+            offset += Int64(count)
             // The file grew past the limit while it was read.
             guard offset <= maxBytes else { return .unreadable }
-            scanner.feed(chunk)
+            scanner.feed(UnsafeBufferPointer(start: byteBase, count: count))
         }
         return result(of: scanner)
     }

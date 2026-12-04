@@ -66,7 +66,7 @@ public struct PresentationContext: Sendable {
     }
 
     public func isEnabled(_ provider: ProviderID) -> Bool {
-        settings.enabledProviders.contains(provider)
+        settings.isInUse(provider)
     }
 
     /// The first reading of `provider` is on its way: a refresh is in flight and nothing was
@@ -99,8 +99,9 @@ public struct PresentationContext: Sendable {
             var account = account
             // Claude labels come from folder keys (`work`), so they read better capitalized.
             // Codex folder names are shown as Settings lists them.
-            let label = provider == .claude ? Self.friendlyName(account.name) : account.name
-            account.name = settings.displayName(for: provider, account: account.id) ?? label
+            account.name =
+                settings.displayName(for: provider, account: account.id)
+                ?? (provider == .claude ? Self.friendlyName(account.name) : account.name)
             // The user's pick wins: Claude Code reports the plan of the last sign-in, and
             // Antigravity's CLI reports no plan.
             if provider == .claude, let picked = settings.claude.planOverrides[account.id] {

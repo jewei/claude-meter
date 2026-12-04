@@ -24,16 +24,21 @@ struct DiscoveredFile: Hashable, Sendable {
     ) -> Bool {
         files.merge(page) { old, new in old.merged(with: new) }
         guard files.count > limit else { return false }
-        files = Dictionary(uniqueKeysWithValues: newestFirst(files).prefix(max(0, limit)))
+        let cap = max(0, limit)
+        var kept: [String: DiscoveredFile] = Dictionary(minimumCapacity: cap)
+        for item in newestFirst(files).prefix(cap) { kept[item.key] = item.value }
+        files = kept
         return true
     }
 
     /// Paths with the most recently modified files first. Equal dates sort by path, so the
     /// order never depends on the host.
-    static func newestFirst(_ files: [String: DiscoveredFile]) -> [(String, DiscoveredFile)] {
+    static func newestFirst(_ files: [String: DiscoveredFile]) -> [(
+        key: String, value: DiscoveredFile
+    )] {
         files.sorted { left, right in
             left.value.modified == right.value.modified
                 ? left.key < right.key : left.value.modified > right.value.modified
-        }.map { ($0.key, $0.value) }
+        }
     }
 }

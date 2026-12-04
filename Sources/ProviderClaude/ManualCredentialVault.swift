@@ -91,10 +91,10 @@ final class ManualCredentialVault: Sendable {
     func signInStatus() async -> SignInStatus {
         let keychain = keychain
         do {
-            let items = try await BlockingIO.run(timeout: timeout) { _ in
-                try keychain.items(servicePrefix: Self.service, account: Self.account)
+            let exists = try await BlockingIO.run(timeout: timeout) { _ in
+                try keychain.hasItem(service: Self.service, account: Self.account)
             }
-            return items.contains { $0.service == Self.service } ? .signedIn : .signedOut
+            return exists ? .signedIn : .signedOut
         } catch {
             return .unknown(error.localizedDescription)
         }

@@ -89,6 +89,43 @@ public struct TokenHistory: Hashable, Sendable {
         return Self.sum(dailyUnpricedTokens, in: interval)
     }
 
+    /// Precomputed token and cost metrics for one period, avoiding repeated calendar lookups.
+    public struct PeriodMetrics: Sendable {
+        public let tokens: Int64?
+        public let cost: CostEstimate?
+        public let unpricedTokens: Int64?
+    }
+
+    /// Computes metrics for `period` using precomputed `dayBounds` and `timeZoneID`, doing zero
+    /// ICU calendar operations.
+    public func metrics(
+        in period: TokenPeriod, dayBounds: TokenPeriod.DayBounds?, timeZoneID: String
+    ) -> PeriodMetrics {
+        guard hasRecords, self.timeZoneID == timeZoneID,
+            DateBounds.contains(coverageStart), DateBounds.contains(observedAt),
+            let dayBounds
+        else { return PeriodMetrics(tokens: nil, cost: nil, unpricedTokens: nil) }
+        let interval = dayBounds.interval(for: period)
+        guard coverageStart <= interval.start,
+            observedAt >= min(interval.end, dayBounds.today)
+        else { return PeriodMetrics(tokens: nil, cost: nil, unpricedTokens: nil) }
+        let tokens = Self.sum(dailyTokens, in: interval)
+        let unpriced = Self.sum(dailyUnpricedTokens, in: interval)
+        let cost: CostEstimate?
+        if tokens != nil {
+            var amount = Decimal(0)
+            for (day, dayCost) in dailyCost where day >= interval.start && day < interval.end {
+                amount += dayCost
+            }
+            cost =
+                amount > 0
+                ? CostEstimate(amount: amount, isComplete: unpriced == 0 && !isPartial) : nil
+        } else {
+            cost = nil
+        }
+        return PeriodMetrics(tokens: tokens, cost: cost, unpricedTokens: unpriced)
+    }
+
     /// The interval of `period`, when the history covers it (see ``tokens(in:now:calendar:)``).
     private func answerable(
         _ period: TokenPeriod, now: Date, calendar: Calendar
@@ -96,9 +133,15 @@ public struct TokenHistory: Hashable, Sendable {
         guard hasRecords, timeZoneID == calendar.timeZone.identifier,
             DateBounds.contains(coverageStart), DateBounds.contains(observedAt),
             let interval = period.interval(at: now, calendar: calendar),
-            coverageStart <= interval.start,
-            observedAt >= min(interval.end, calendar.startOfDay(for: now))
+            coverageStart <= interval.start
         else { return nil }
+        let cutoff: Date
+        switch period {
+        case .today: cutoff = interval.start
+        case .yesterday: cutoff = interval.end
+        case .lastSevenDays: cutoff = calendar.startOfDay(for: now)
+        }
+        guard observedAt >= cutoff else { return nil }
         return interval
     }
 

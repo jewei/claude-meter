@@ -17,12 +17,71 @@ enum ClaudePrices {
         let read: Decimal
         let output: Decimal
 
+        /// Exact integer rates in nanodollars per token (`rate_per_million * 1_000`), when every
+        /// rate is an exact multiple of 0.001 USD / 1M tokens. Enables overflow-checked Int64 math.
+        let inputNano: Int64?
+        let fiveMinuteWriteNano: Int64?
+        let oneHourWriteNano: Int64?
+        let readNano: Int64?
+        let outputNano: Int64?
+
         init(input: String, read: String, output: String) {
             self.input = Decimal(string: input) ?? 0
             fiveMinuteWrite = self.input * 5 / 4
             oneHourWrite = self.input * 2
             self.read = Decimal(string: read) ?? 0
             self.output = Decimal(string: output) ?? 0
+            inputNano = Self.exactNano(self.input)
+            fiveMinuteWriteNano = Self.exactNano(fiveMinuteWrite)
+            oneHourWriteNano = Self.exactNano(oneHourWrite)
+            readNano = Self.exactNano(self.read)
+            outputNano = Self.exactNano(self.output)
+        }
+
+        private static func exactNano(_ rate: Decimal) -> Int64? {
+            let scaled = rate * 1_000
+            let double = NSDecimalNumber(decimal: scaled).doubleValue
+            guard let int = Int64(exactly: double), Decimal(int) == scaled else { return nil }
+            return int
+        }
+
+        func cost(
+            input: Int64, output: Int64, read: Int64, fiveMinuteWrite: Int64, oneHourWrite: Int64,
+            multiplier: Decimal, multiplierInt: Int64?
+        ) -> Decimal {
+            if let iR = inputNano, let oR = outputNano, let rR = readNano,
+                let w5R = fiveMinuteWriteNano, let w1R = oneHourWriteNano,
+                let mult = multiplierInt,
+                let nano = Self.totalNano(
+                    input: input, iR: iR, output: output, oR: oR, read: read, rR: rR,
+                    w5: fiveMinuteWrite, w5R: w5R, w1: oneHourWrite, w1R: w1R, mult: mult)
+            {
+                return Decimal(sign: .plus, exponent: -9, significand: Decimal(nano))
+            }
+            let dollars =
+                Decimal(input) * self.input + Decimal(output) * self.output + Decimal(read)
+                * self.read + Decimal(fiveMinuteWrite) * self.fiveMinuteWrite
+                + Decimal(oneHourWrite) * self.oneHourWrite
+            return dollars * multiplier / 1_000_000
+        }
+
+        private static func totalNano(
+            input: Int64, iR: Int64, output: Int64, oR: Int64, read: Int64, rR: Int64,
+            w5: Int64, w5R: Int64, w1: Int64, w1R: Int64, mult: Int64
+        ) -> Int64? {
+            let (p1, o1) = input.multipliedReportingOverflow(by: iR)
+            let (p2, o2) = output.multipliedReportingOverflow(by: oR)
+            let (p3, o3) = read.multipliedReportingOverflow(by: rR)
+            let (p4, o4) = w5.multipliedReportingOverflow(by: w5R)
+            let (p5, o5) = w1.multipliedReportingOverflow(by: w1R)
+            guard !(o1 || o2 || o3 || o4 || o5) else { return nil }
+            let (s1, a1) = p1.addingReportingOverflow(p2)
+            let (s2, a2) = s1.addingReportingOverflow(p3)
+            let (s3, a3) = s2.addingReportingOverflow(p4)
+            let (s4, a4) = s3.addingReportingOverflow(p5)
+            guard !(a1 || a2 || a3 || a4) else { return nil }
+            let (total, om) = s4.multipliedReportingOverflow(by: mult)
+            return om ? nil : total
         }
     }
 
@@ -33,6 +92,23 @@ enum ClaudePrices {
         var longContext: Rates?
         /// Fast mode multiplies every rate. Nil when the model has no fast mode.
         var fastMultiplier: Decimal?
+        var fastMultiplierInt: Int64?
+
+        init(
+            rates: Rates, longContextThreshold: Int64? = nil, longContext: Rates? = nil,
+            fastMultiplier: Decimal? = nil
+        ) {
+            self.rates = rates
+            self.longContextThreshold = longContextThreshold
+            self.longContext = longContext
+            self.fastMultiplier = fastMultiplier
+            if let fastMultiplier {
+                let d = NSDecimalNumber(decimal: fastMultiplier).doubleValue
+                if let i = Int64(exactly: d), Decimal(i) == fastMultiplier {
+                    self.fastMultiplierInt = i
+                }
+            }
+        }
     }
 
     static let table: [String: Price] = [
@@ -59,16 +135,43 @@ enum ClaudePrices {
 
     /// The price of `model`, matched exactly after ``normalized(_:)``.
     static func price(for model: String) -> Price? {
-        table[normalized(model)]
+        if let exact = table[model] { return exact }
+        return table[normalized(model)]
     }
 
     /// Lowercase, without a leading `anthropic/` and without a trailing date such as
     /// `-20250514`. No fuzzy matching: a wrong price is worse than none.
     static func normalized(_ model: String) -> String {
-        var name = model.lowercased()
-        if name.hasPrefix("anthropic/") { name.removeFirst("anthropic/".count) }
-        if let match = name.firstMatch(of: /-\d{8}$/) {
-            name.removeSubrange(match.range)
+        let utf8 = model.utf8
+        var hasUpper = false
+        for b in utf8 where b >= 0x41 && b <= 0x5A {
+            hasUpper = true
+            break
+        }
+        var name = hasUpper ? model.lowercased() : model
+        let prefix = "anthropic/"
+        if name.hasPrefix(prefix) {
+            name.removeFirst(prefix.count)
+        }
+        // Strip trailing `-YYYYMMDD` (9 ASCII bytes: '-' + 8 digits).
+        let bytes = name.utf8
+        if bytes.count >= 9 {
+            let dashIndex = bytes.index(bytes.endIndex, offsetBy: -9)
+            if bytes[dashIndex] == 0x2D {
+                var allDigits = true
+                var idx = bytes.index(after: dashIndex)
+                while idx < bytes.endIndex {
+                    let b = bytes[idx]
+                    if b < 0x30 || b > 0x39 {
+                        allDigits = false
+                        break
+                    }
+                    idx = bytes.index(after: idx)
+                }
+                if allDigits {
+                    name = String(name[..<dashIndex])
+                }
+            }
         }
         return name
     }
@@ -86,28 +189,31 @@ extension ClaudePrices {
                 date: date, count: count, unpricedTokens: count,
                 unpricedModel: resolvedPrice == nil ? model : nil)
         }
-        guard var price = resolvedPrice,
+        guard let price = resolvedPrice,
             let input = usage.input?.value, let output = usage.output?.value,
             let read = HistoryJSON.Count.orZero(usage.cacheRead),
             let writes = usage.cacheWrites,
-            let prompt = TokenRecord.sum([input, read, writes.fiveMinutes, writes.oneHour])
+            let prompt = TokenRecord.sum(input, read, writes.fiveMinutes, writes.oneHour)
         else { return unpriced() }
         var multiplier: Decimal = 1
+        var multiplierInt: Int64? = 1
         if usage.speed?.value == "fast" {
             guard let fast = price.fastMultiplier else { return unpriced() }
             multiplier = fast
+            multiplierInt = price.fastMultiplierInt
         }
+        let rates: Rates
         if let threshold = price.longContextThreshold, prompt > threshold,
             let long = price.longContext
         {
-            price = Price(rates: long)
+            rates = long
+        } else {
+            rates = price.rates
         }
-        let rates = price.rates
-        let dollars =
-            Decimal(input) * rates.input + Decimal(output) * rates.output + Decimal(read)
-            * rates.read + Decimal(writes.fiveMinutes) * rates.fiveMinuteWrite
-            + Decimal(writes.oneHour) * rates.oneHourWrite
-        return TokenRecord(date: date, count: count, cost: dollars * multiplier / 1_000_000)
+        let cost = rates.cost(
+            input: input, output: output, read: read, fiveMinuteWrite: writes.fiveMinutes,
+            oneHourWrite: writes.oneHour, multiplier: multiplier, multiplierInt: multiplierInt)
+        return TokenRecord(date: date, count: count, cost: cost)
     }
 
     /// `model` when the table has no price for it, for the price note.

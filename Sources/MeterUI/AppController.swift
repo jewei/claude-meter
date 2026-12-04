@@ -21,7 +21,6 @@ import UserNotifications
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MeterFont.registerBundledFonts()
         let menu = MainMenu.make(target: self)
         NSApp.mainMenu = menu.main
         NSApp.windowsMenu = menu.window
@@ -51,6 +50,10 @@ import UserNotifications
     /// A permission change in System Settings applies without a relaunch.
     func applicationDidBecomeActive(_ notification: Notification) {
         refreshNotificationPermission()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model?.usage.flushArchive()
     }
 
     private func refreshNotificationPermission() {

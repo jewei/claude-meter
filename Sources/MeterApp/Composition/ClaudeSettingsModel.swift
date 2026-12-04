@@ -128,14 +128,16 @@ public final class ClaudeSettingsModel {
     public func reload() async {
         generation += 1
         let current = generation
-        let found = try? await provider.accounts(for: settings.claudeConfiguration)
+        let config = settings.claudeConfiguration
+        let provider = self.provider
+        async let accountsTask: [ClaudeAccount]? = try? await provider.accounts(for: config)
+        async let automaticTask = provider.automaticSignInStatus()
+        async let manualTask = provider.manualSignInStatus()
+        let (found, automatic, initialManual) = await (accountsTask, automaticTask, manualTask)
         guard current == generation else { return }
         if let found { discovered = found }
-        let automatic = await provider.automaticSignInStatus()
-        guard current == generation else { return }
         automaticStatus = automatic
-        var manual = await provider.manualSignInStatus()
-        guard current == generation else { return }
+        var manual = initialManual
         if manual == .signedIn, connection != .manual, running == nil,
             (try? await provider.disconnectManual()) != nil
         {

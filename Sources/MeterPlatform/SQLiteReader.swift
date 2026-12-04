@@ -122,15 +122,15 @@ public enum SQLiteReader {
 
     /// Rejects devices and FIFOs at the database and at any sidecar that exists.
     private static func checkRegularFiles(_ database: URL) throws(ReadError) {
-        guard LocalFile.isRegularFile(database) else {
-            throw FileManager.default.fileExists(atPath: database.path)
-                ? .notRegularFile : .notFound
+        var info = stat()
+        guard stat(database.path, &info) == 0 else {
+            throw errno == ENOENT || errno == ENOTDIR
+                ? .notFound : .unreadable(code: SQLITE_CANTOPEN)
         }
+        guard info.st_mode & S_IFMT == S_IFREG else { throw .notRegularFile }
+        let basePath = database.path
         for suffix in ["-wal", "-shm", "-journal"] {
-            let sidecar = URL(fileURLWithPath: database.path + suffix)
-            if FileManager.default.fileExists(atPath: sidecar.path),
-                !LocalFile.isRegularFile(sidecar)
-            {
+            if stat(basePath + suffix, &info) == 0, info.st_mode & S_IFMT != S_IFREG {
                 throw .notRegularFile
             }
         }

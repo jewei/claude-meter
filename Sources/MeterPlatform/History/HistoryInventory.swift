@@ -60,4 +60,10 @@ struct HistoryInventory: Sendable {
         }
         return partial
     }
+
+    /// Roots whose folders failed during the most recent completed sweep (used when a
+    /// subsequent catch-up iteration skips redundant re-discovery).
+    func failedRootsOfLastSweep(roots: Range<Int>) -> Set<Int> {
+        lastSweepFailedRoots ?? Set(roots)
+    }
 }

@@ -14,7 +14,7 @@ struct CodexTokenCounts: Hashable, Sendable {
     let output: Int64
 
     /// Input plus output, or nil when the sum does not fit in `Int64`.
-    var total: Int64? { TokenRecord.sum([input, output]) }
+    var total: Int64? { TokenRecord.sum(input, output) }
 
     /// True when both counts are at least those of `other`.
     func covers(_ other: CodexTokenCounts) -> Bool {
@@ -37,9 +37,9 @@ struct CodexTokenCounts: Hashable, Sendable {
 
     /// The sum, or nil when a count or the total does not fit in `Int64`.
     func adding(_ other: CodexTokenCounts) -> CodexTokenCounts? {
-        guard let input = TokenRecord.sum([input, other.input]),
-            let output = TokenRecord.sum([output, other.output]),
-            TokenRecord.sum([input, output]) != nil
+        guard let input = TokenRecord.sum(input, other.input),
+            let output = TokenRecord.sum(output, other.output),
+            TokenRecord.sum(input, output) != nil
         else { return nil }
         return CodexTokenCounts(input: input, output: output)
     }

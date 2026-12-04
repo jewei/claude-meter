@@ -20,6 +20,7 @@ struct MenuBarLabel: View {
 
     let model: MenuBarModel
     var layer = Layer.all
+    var animatesLoading = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -44,7 +45,7 @@ struct MenuBarLabel: View {
     @ViewBuilder private var icon: some View {
         switch model.icon {
         case .loading:
-            LoadingArrow(spins: !reduceMotion).opacity(inkOpacity)
+            LoadingArrow(spins: animatesLoading && !reduceMotion).opacity(inkOpacity)
         case .error:
             Image(systemName: "bolt.trianglebadge.exclamationmark.fill")
                 .font(.system(size: 12, weight: .semibold))
@@ -60,6 +61,11 @@ struct MenuBarLabel: View {
                 // The "0" pill reaches past the bolt; keep it clear of the number.
                 .padding(.trailing, badge == .exhausted ? 4 : 0)
         }
+    }
+
+    /// The loading arrow's clockwise angle in degrees at `date`.
+    static func loadingAngle(at date: Date) -> Double {
+        LoadingArrow.angle(at: date)
     }
 
     private var inkOpacity: Double { layer == .badge ? 0 : 1 }

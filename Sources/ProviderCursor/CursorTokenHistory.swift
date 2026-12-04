@@ -68,19 +68,42 @@ public final class CursorTokenHistory: TokenHistoryProvider {
     public func history(now: Date, previous: ProviderTokenHistory?) async throws
         -> ProviderTokenHistory
     {
+        try await historyInternal(now: now, previous: previous, onReconciled: nil)
+    }
+
+    public func history(
+        now: Date, previous: ProviderTokenHistory?,
+        onReconciled: @escaping @Sendable (ProviderTokenHistory?) async -> Void
+    ) async throws -> ProviderTokenHistory {
+        try await historyInternal(now: now, previous: previous, onReconciled: onReconciled)
+    }
+
+    private func historyInternal(
+        now: Date, previous: ProviderTokenHistory?,
+        onReconciled: (@Sendable (ProviderTokenHistory?) async -> Void)?
+    ) async throws -> ProviderTokenHistory {
+        let lookup = try await store.read()
+        let reconciled: ProviderTokenHistory?
+        if let previous, let onReconciled {
+            reconciled = previous.belongs(to: lookup.ownerStatus) ? previous : nil
+            if reconciled != previous { await onReconciled(reconciled) }
+            try Task.checkCancellation()
+        } else {
+            reconciled = previous
+        }
         let credentials: CursorCredentials
-        switch try await store.read() {
+        switch lookup {
         case .found(let found):
             credentials = found
         case .missing:
-            throw failure(.signedOut, status: .signedOut, previous: previous)
+            throw failure(.signedOut, status: .signedOut, previous: reconciled)
         case .unreadable(let failure):
-            throw self.failure(failure, status: .unknown, previous: previous)
+            throw self.failure(failure, status: .unknown, previous: reconciled)
         }
         let owner = credentials.owner
         if let retryAt = holds.value.retryAt(for: owner, now: now) {
             throw failure(
-                .rateLimited(retryAt: retryAt), status: .signedIn(owner), previous: previous)
+                .rateLimited(retryAt: retryAt), status: .signedIn(owner), previous: reconciled)
         }
         let result: Result<ProviderTokenHistory, CursorFailure>
         do {
@@ -96,9 +119,9 @@ public final class CursorTokenHistory: TokenHistoryProvider {
         let after = try await store.read().ownerStatus
         switch after {
         case .signedOut:
-            throw failure(.signedOut, status: after, previous: previous)
+            throw failure(.signedOut, status: after, previous: reconciled)
         case .signedIn(let current) where current != owner:
-            throw failure(.signInChanged, status: after, previous: previous)
+            throw failure(.signInChanged, status: after, previous: reconciled)
         case .signedIn, .unknown:
             break
         }
@@ -111,7 +134,7 @@ public final class CursorTokenHistory: TokenHistoryProvider {
             if recovered { Self.log.notice("Cursor token history recovered.") }
             return history
         case .failure(let failure):
-            throw self.failure(failure, status: .signedIn(owner), previous: previous)
+            throw self.failure(failure, status: .signedIn(owner), previous: reconciled)
         }
     }
 

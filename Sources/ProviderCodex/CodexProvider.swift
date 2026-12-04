@@ -162,6 +162,20 @@ public final class CodexProvider: UsageProvider, DiagnosticsReporting {
     /// fails keeps its previous observation as stale while that observation still belongs to
     /// the login, and is unavailable otherwise.
     public func fetch(previous: ProviderUsage?) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: nil)
+    }
+
+    public func fetch(
+        previous: ProviderUsage?,
+        onReconciled: @escaping @Sendable (ProviderUsage?) async -> Void
+    ) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: onReconciled)
+    }
+
+    private func fetchInternal(
+        previous: ProviderUsage?,
+        onReconciled: (@Sendable (ProviderUsage?) async -> Void)?
+    ) async throws -> ProviderUsage {
         let deadline = ContinuousClock.now + limits.fetch
         let homes: [CodexHome]
         do {
@@ -172,13 +186,32 @@ public final class CodexProvider: UsageProvider, DiagnosticsReporting {
             Self.log.error("Codex homes could not be resolved", error)
             throw Self.homesUnresolved
         }
-        let issued = CodexRateLimitHolds.issued(by: previous, now: now())
+        var prefetchedLogins: [AccountID: CodexLogin] = [:]
+        let reconciled: ProviderUsage?
+        if let previous, let onReconciled {
+            let observed = homes.filter { previous.account($0.id)?.hasObservation == true }
+            prefetchedLogins = await readLogins(of: observed)
+            let accounts = homes.compactMap { home -> AccountUsage? in
+                guard let account = previous.account(home.id),
+                    account.belongs(to: prefetchedLogins[home.id]?.ownerStatus ?? .unknown)
+                else { return nil }
+                return account
+            }
+            reconciled =
+                accounts.isEmpty ? nil : ProviderUsage(provider: .codex, accounts: accounts)
+            if reconciled != previous { await onReconciled(reconciled) }
+            try Task.checkCancellation()
+        } else {
+            reconciled = previous
+        }
+        let issued = CodexRateLimitHolds.issued(by: reconciled, now: now())
         // Each 429 is already in `holds`, so a cancel here loses no hold.
-        let attempts = await refreshAll(homes, issued: issued, until: deadline)
+        let attempts = await refreshAll(
+            homes, issued: issued, prefetchedLogins: prefetchedLogins, until: deadline)
         try Task.checkCancellation()
         lastAttempts.withLock { $0 = attempts }
         let accounts = attempts.map { attempt in
-            let earlier = previous?.account(attempt.home.id)
+            let earlier = reconciled?.account(attempt.home.id)
             let account = attempt.account(previous: earlier)
             if let issue = account.issue, issue.message != earlier?.issue?.message {
                 Self.log.warning("\(attempt.home.label): \(issue.message)")
@@ -210,16 +243,20 @@ public final class CodexProvider: UsageProvider, DiagnosticsReporting {
     /// the issues of the previous accounts. Each home also reads the memory holds before it
     /// sends (``CodexAccountRefresh/run(_:issued:)``).
     private func refreshAll(
-        _ homes: [CodexHome], issued: RateLimitHolds, until deadline: ContinuousClock.Instant
+        _ homes: [CodexHome], issued: RateLimitHolds,
+        prefetchedLogins: [AccountID: CodexLogin] = [:],
+        until deadline: ContinuousClock.Instant
     ) async -> [CodexAttempt] {
         let refresh = self.refresh
         let now = self.now
         let attempt: @Sendable (CodexHome) async -> CodexAttempt = { home in
             let remaining = deadline - .now
             var outcome = CodexAccountRefresh.Outcome.timedOut
+            let prefetched = prefetchedLogins[home.id]
             if remaining > .zero,
                 let finished = try? await withDeadline(
-                    remaining, { try await refresh.run(home, issued: issued) })
+                    remaining,
+                    { try await refresh.run(home, issued: issued, prefetchedLogin: prefetched) })
             {
                 outcome = finished
             }
@@ -267,19 +304,28 @@ public final class CodexProvider: UsageProvider, DiagnosticsReporting {
     }
 
     private func ownerStatuses(of homes: [CodexHome]) async -> [AccountID: OwnerStatus] {
+        let logins = await readLogins(of: homes)
+        var statuses: [AccountID: OwnerStatus] = Dictionary(minimumCapacity: homes.count)
+        for home in homes {
+            statuses[home.id] = logins[home.id]?.ownerStatus ?? .unknown
+        }
+        return statuses
+    }
+
+    private func readLogins(of homes: [CodexHome]) async -> [AccountID: CodexLogin] {
         let limit = limits.fileRead
-        return await withTaskGroup(of: (AccountID, OwnerStatus).self) { group in
+        return await withTaskGroup(of: (AccountID, CodexLogin?).self) { group in
             for home in homes {
                 group.addTask {
                     let login = try? await CodexLogin.read(home, timeout: limit)
-                    return (home.id, login?.ownerStatus ?? .unknown)
+                    return (home.id, login)
                 }
             }
-            var statuses: [AccountID: OwnerStatus] = [:]
-            for await (id, status) in group {
-                statuses[id] = status
+            var logins: [AccountID: CodexLogin] = Dictionary(minimumCapacity: homes.count)
+            for await (id, login) in group {
+                if let login { logins[id] = login }
             }
-            return statuses
+            return logins
         }
     }
 

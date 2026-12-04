@@ -20,6 +20,9 @@ extension AutomaticRefresh {
         /// turned it off.
         var activeID: AccountID
         var activeLogin: ActiveLogin
+        /// Existing Claude Code Keychain services seen when building the plan. Nil when the
+        /// Keychain could not be read (`activeLogin == .unknown`).
+        var existingServices: Set<String>? = nil
         /// The key of every discovered config dir, enabled or not.
         var directoryIDs: Set<AccountID>
 
@@ -70,22 +73,35 @@ extension AutomaticRefresh {
 
     /// Discovers config dirs and maps Claude Code's active Keychain item to one of them.
     func plan(_ configuration: ClaudeConfiguration) async throws -> Plan {
-        let accounts = try await discover(configuration)
-        let activeLogin: ActiveLogin
-        do {
-            activeLogin = try await keychain.activeService().map(ActiveLogin.service) ?? .none
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            activeLogin = .unknown
-        }
+        async let discoveredAccounts = discover(configuration)
+        async let snapshotTask: ClaudeCodeKeychain.ServiceSnapshot? = {
+            do {
+                return try await self.keychain.serviceSnapshot()
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                return nil
+            }
+        }()
+        let accounts = try await discoveredAccounts
+        let snapshot = try await snapshotTask
+        let activeLogin: ActiveLogin =
+            if let snapshot {
+                snapshot.activeService.map(ActiveLogin.service) ?? .none
+            } else {
+                .unknown
+            }
 
         var slots = accounts.filter(\.isEnabled).map { LoginSlot(account: $0, home: home) }
+        let slotsByID = Dictionary(uniqueKeysWithValues: slots.map { ($0.id, $0) })
         var activeID = ClaudeAccount.defaultID
         if case .service(let service) = activeLogin {
             // A disabled account can own the active login; it then has no slot and no card.
-            if let owner = accounts.first(where: {
-                ClaudeCodeKeychain.services(for: $0).contains(service)
+            if let owner = accounts.first(where: { account in
+                let services =
+                    slotsByID[account.id]?.services
+                    ?? ClaudeCodeKeychain.services(for: account)
+                return services.contains(service)
             }) {
                 activeID = owner.id
             } else if service == ClaudeCodeKeychain.legacyService {
@@ -98,6 +114,7 @@ extension AutomaticRefresh {
         }
         return Plan(
             slots: slots, activeID: activeID, activeLogin: activeLogin,
+            existingServices: snapshot?.existingServices,
             directoryIDs: Set(accounts.map(\.id)))
     }
 }

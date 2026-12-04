@@ -15,7 +15,13 @@ public enum SettingsCodec {
     }
 
     public static func decode(_ data: Data?) -> Settings {
-        guard let data,
+        guard let data else { return Settings() }
+        // Fast path: well-formed JSON from the current schema decodes directly in one pass,
+        // skipping the 6-pass JSONSerialization defaults overlay.
+        if let direct = try? JSONDecoder.meter.decode(Settings.self, from: data) {
+            return direct
+        }
+        guard
             let stored = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let defaults = try? JSONSerialization.jsonObject(with: encode(Settings()))
                 as? [String: Any]

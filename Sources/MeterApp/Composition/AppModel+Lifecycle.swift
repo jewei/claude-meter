@@ -26,9 +26,10 @@ extension AppModel {
         if scheduler?.canRequest != true, !restored.isEmpty {
             await usage.reconcile(restored)
         }
-        await claudeSettings?.reload()
-        await codexSettings?.reload()
-        await alerts.start()
+        async let claudeReload: Void = claudeSettings?.reload() ?? ()
+        async let codexReload: Void = codexSettings?.reload() ?? ()
+        async let alertsStart: Void = alerts.start()
+        _ = await (claudeReload, codexReload, alertsStart)
     }
 
     /// Refreshing runs once the welcome is done and while the user has not paused it.

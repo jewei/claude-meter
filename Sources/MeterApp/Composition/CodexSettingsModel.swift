@@ -74,9 +74,12 @@ public final class CodexSettingsModel {
         defer { if current == generation { isLoading = false } }
         let configuration = settings.codexConfiguration
         let saved = settings.settings.codex.extraHomes
+        let readHomes = self.readHomes
         // A slow disk keeps the current list rather than showing no homes.
-        guard let resolved = try? await readHomes(configuration),
-            let canonical = try? await Self.canonicalPaths(of: saved),
+        async let resolvedTask = try? await readHomes(configuration)
+        async let canonicalTask = try? await Self.canonicalPaths(of: saved)
+        guard let resolved = await resolvedTask,
+            let canonical = await canonicalTask,
             current == generation
         else { return }
         let earlier = Dictionary(
@@ -87,9 +90,18 @@ public final class CodexSettingsModel {
                 isImplicit: home.isImplicit, status: earlier[home.id] ?? nil,
                 savedPaths: saved.filter { canonical[$0] == home.directory.path })
         }
-        for (index, home) in resolved.enumerated() {
-            let status = await provider.signInStatus(for: home)
-            guard current == generation else { return }
+        let provider = self.provider
+        let statuses = await withTaskGroup(of: (Int, SignInStatus).self) { group in
+            for (index, home) in resolved.enumerated() {
+                group.addTask { (index, await provider.signInStatus(for: home)) }
+            }
+            var result: [(Int, SignInStatus)] = []
+            result.reserveCapacity(resolved.count)
+            for await item in group { result.append(item) }
+            return result
+        }
+        guard current == generation else { return }
+        for (index, status) in statuses where index < homes.count {
             homes[index].status = status
         }
     }

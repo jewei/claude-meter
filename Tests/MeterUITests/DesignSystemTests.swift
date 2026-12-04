@@ -115,6 +115,39 @@ import Testing
         #expect(paused == [start])
     }
 
+    @Test func popoverClockTicksOnAlignedIntervalsOnlyWhileRunning() {
+        let start = Date(timeIntervalSinceReferenceDate: 100.4)
+        let running = Array(
+            PopoverClock(interval: 15, isPaused: false).entries(from: start, mode: .normal)
+                .prefix(4))
+        #expect(running.map(\.timeIntervalSinceReferenceDate) == [100.4, 105, 120, 135])
+        let paused = Array(
+            PopoverClock(interval: 15, isPaused: true).entries(from: start, mode: .normal)
+                .prefix(3))
+        #expect(paused == [start])
+    }
+
+    @Test func ageClockTicksOnlyWhenAgeTextChanges() {
+        let observed = Date(timeIntervalSinceReferenceDate: 1_000)
+        // Starts at "Just now" (1.25s old), jumps to 5s, then 6s, then 7s.
+        let fresh = Array(
+            AgeClock(since: observed).entries(
+                from: observed.addingTimeInterval(1.25), mode: .normal
+            )
+            .prefix(4))
+        #expect(
+            fresh.map { $0.timeIntervalSince(observed) } == [1.25, 5, 6, 7])
+        // Once past a minute, ticks only on whole-minute boundaries.
+        let minutes = Array(
+            AgeClock(since: observed).entries(
+                from: observed.addingTimeInterval(125.5), mode: .normal
+            ).prefix(3))
+        #expect(minutes.map { $0.timeIntervalSince(observed) } == [125.5, 180, 240])
+        // Without a timestamp, never ticks again.
+        let empty = Array(AgeClock(since: nil).entries(from: observed, mode: .normal).prefix(3))
+        #expect(empty == [observed])
+    }
+
     /// "Cannot start this copy" is a warning, not a wait (review UI-51).
     @Test func loginItemNotesHaveTheirOwnSymbol() {
         #expect(LoginItem.Status.requiresApproval.noteSymbol == "hourglass")

@@ -29,6 +29,8 @@ import SwiftUI
     private let hostingView: NSHostingView<PopoverView>
     private var headerHeight: CGFloat = 56
     private var contentHeight: CGFloat = PanelLayout.minimumBodyHeight
+    /// Suppresses intermediate frame updates during `show()`'s synchronous layout pass.
+    private var isLayingOutForShow = false
     private var openedAt = Date.distantPast
     /// The status button and screen at the moment the panel opened. Nil while it is hidden.
     private var openPlacement: (anchor: CGRect, visibleFrame: CGRect)?
@@ -70,8 +72,10 @@ import SwiftUI
         openedAt = Date()
         openPlacement = placement()
         model.popoverDidOpen()
-        // Lay out now, so the first frame uses fresh heights.
+        // Lay out now, so the first frame uses fresh heights in a single setFrame call.
+        isLayingOutForShow = true
         hostingView.layoutSubtreeIfNeeded()
+        isLayingOutForShow = false
         updateFrame(animated: false)
         panel.makeKeyAndOrderFront(nil)
         installMonitors()
@@ -121,6 +125,7 @@ import SwiftUI
         } else {
             return
         }
+        guard !isLayingOutForShow else { return }
         let settled = Date().timeIntervalSince(openedAt) > Self.settleInterval
         updateFrame(animated: presentation.isVisible && settled)
     }
@@ -145,7 +150,7 @@ import SwiftUI
             }
         } else {
             panel.setFrame(frame, display: panel.isVisible)
-            panel.invalidateShadow()
+            if panel.isVisible { panel.invalidateShadow() }
         }
     }
 
@@ -194,6 +199,7 @@ import SwiftUI
 
     /// The screens changed, so the open panel takes its place under the button again.
     private func screenParametersChanged() {
+        guard presentation.isVisible else { return }
         if openPlacement != nil { openPlacement = placement() }
         updateFrame(animated: false)
     }

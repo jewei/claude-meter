@@ -40,10 +40,14 @@ public struct HistoryScan<Parser: HistoryFileParser>: Sendable {
     /// Accounts whose folders were not completely discovered or read in this scan.
     public let partialAccounts: Set<AccountID>
     public let work: Work
+    /// Monotonic counter incremented whenever the scanner's roots, inventory, or parsed cursors
+    /// change. Providers use it to skip re-aggregating unchanged files on warm refreshes.
+    public let revision: UInt64
 
     /// `accounts` in root order; an account that several roots share comes once.
     init(
-        accounts: [AccountID], files: [File], partialAccounts: Set<AccountID>, work: Work
+        accounts: [AccountID], files: [File], partialAccounts: Set<AccountID>, work: Work,
+        revision: UInt64 = 0
     ) {
         var unique: [AccountID] = []
         for account in accounts where !unique.contains(account) { unique.append(account) }
@@ -51,11 +55,43 @@ public struct HistoryScan<Parser: HistoryFileParser>: Sendable {
         self.files = files
         self.partialAccounts = partialAccounts
         self.work = work
+        self.revision = revision
     }
 
     /// The files of one account, in root order and then in path order.
     public func files(of account: AccountID) -> [File] {
         files.filter { $0.account == account }
+    }
+
+    /// The history of every scanned account, along with whether any record was dated after
+    /// `tally.now` (so callers know whether the result can be cached for the same revision).
+    public func tokenHistoryWithFutureFlag(
+        provider: ProviderID, tally: TokenDayTally,
+        count: ([File], inout TokenDayTally) -> Void
+    ) -> (history: ProviderTokenHistory, hasFutureRecords: Bool) {
+        var histories: [AccountID: TokenHistory] = [:]
+        var hasFuture = false
+        // Group files by account in one O(F) pass instead of filtering F files per account.
+        var byAccount: [AccountID: [File]] = Dictionary(minimumCapacity: accounts.count)
+        for file in files {
+            byAccount[file.account, default: []].append(file)
+        }
+        for account in accounts {
+            let accountFiles = byAccount[account] ?? []
+            var accountTally = tally
+            accountTally.isPartial =
+                partialAccounts.contains(account)
+                || accountFiles.contains { !$0.isComplete || $0.parser.isPartial }
+            accountTally.hasRecords = accountFiles.contains { $0.parser.recordCount > 0 }
+            count(accountFiles, &accountTally)
+            if accountTally.hasFutureRecords { hasFuture = true }
+            histories[account] = accountTally.history
+        }
+        let history = ProviderTokenHistory(
+            provider: provider, source: .thisMac, accounts: histories,
+            coverageStart: tally.start, observedAt: tally.now,
+            timeZoneID: tally.calendar.timeZone.identifier)
+        return (history, hasFuture)
     }
 
     /// The history of every scanned account.
@@ -68,20 +104,6 @@ public struct HistoryScan<Parser: HistoryFileParser>: Sendable {
         provider: ProviderID, tally: TokenDayTally,
         count: ([File], inout TokenDayTally) -> Void
     ) -> ProviderTokenHistory {
-        var histories: [AccountID: TokenHistory] = [:]
-        for account in accounts {
-            let files = files(of: account)
-            var accountTally = tally
-            accountTally.isPartial =
-                partialAccounts.contains(account)
-                || files.contains { !$0.isComplete || $0.parser.isPartial }
-            accountTally.hasRecords = files.contains { $0.parser.recordCount > 0 }
-            count(files, &accountTally)
-            histories[account] = accountTally.history
-        }
-        return ProviderTokenHistory(
-            provider: provider, source: .thisMac, accounts: histories,
-            coverageStart: tally.start, observedAt: tally.now,
-            timeZoneID: tally.calendar.timeZone.identifier)
+        tokenHistoryWithFutureFlag(provider: provider, tally: tally, count: count).history
     }
 }

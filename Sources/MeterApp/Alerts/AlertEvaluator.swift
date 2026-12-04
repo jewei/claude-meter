@@ -57,8 +57,9 @@ struct AlertEvaluator {
         /// their state, so when they come back their first observation is a silent baseline
         /// again. Runs on each settings change, also without notification permission.
         mutating func forgetDroppedAccounts(_ settings: Settings) {
+            guard !windows.isEmpty || !owners.isEmpty else { return }
             func isDropped(_ provider: ProviderID, _ account: AccountID) -> Bool {
-                !settings.enabledProviders.contains(provider)
+                !settings.isInUse(provider)
                     || settings.isUntracked(account, of: provider)
             }
             windows = windows.filter { !isDropped($0.key.provider, $0.key.account) }
@@ -182,17 +183,20 @@ struct AlertEvaluator {
 
         // Step 4: conditions. An expired window already shows as reset.
         let isExpired = window.resetsAt.map { $0 <= context.now } ?? false
-        let isMet: [Alert.Kind: Bool] = [
-            .lowEnergy: !isExpired && window.isBinding && observation.severity >= .critical,
-            .runOut: !isExpired && window.duration != nil && observation.runOut != nil,
-            .refill: !isExpired && refillOwed,
-        ]
+        let lowEnergyMet = !isExpired && window.isBinding && observation.severity >= .critical
+        let runOutMet = !isExpired && window.duration != nil && observation.runOut != nil
+        let refillMet = !isExpired && refillOwed
 
         // Step 5: fired flags and alerts.
         let isBaseline = isFirst || current.needsBaseline
         var owed: [Alert.Kind] = []
         for kind in Alert.Kind.allCases where enabledKinds.contains(kind) {
-            let met = isMet[kind] ?? false
+            let met: Bool =
+                switch kind {
+                case .lowEnergy: lowEnergyMet
+                case .runOut: runOutMet
+                case .refill: refillMet
+                }
             if state.isPending(kind, key) {
                 state.activations[kind]?.consumed.insert(key)
                 if met {

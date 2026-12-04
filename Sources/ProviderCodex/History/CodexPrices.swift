@@ -16,10 +16,52 @@ enum CodexPrices {
         let cachedInput: Decimal
         let output: Decimal
 
+        /// Exact integer rates in nanodollars per token (`rate_per_million * 1_000`).
+        let inputNano: Int64?
+        let cachedInputNano: Int64?
+        let outputNano: Int64?
+
         init(input: String, cachedInput: String, output: String) {
             self.input = Decimal(string: input) ?? 0
             self.cachedInput = Decimal(string: cachedInput) ?? 0
             self.output = Decimal(string: output) ?? 0
+            inputNano = Self.exactNano(self.input)
+            cachedInputNano = Self.exactNano(self.cachedInput)
+            outputNano = Self.exactNano(self.output)
+        }
+
+        private static func exactNano(_ rate: Decimal) -> Int64? {
+            let scaled = rate * 1_000
+            let double = NSDecimalNumber(decimal: scaled).doubleValue
+            guard let int = Int64(exactly: double), Decimal(int) == scaled else { return nil }
+            return int
+        }
+
+        func cost(uncachedInput: Int64, cachedInput: Int64, output: Int64) -> Decimal {
+            if let iR = inputNano, let cR = cachedInputNano, let oR = outputNano,
+                let nano = Self.totalNano(
+                    uncached: uncachedInput, iR: iR, cached: cachedInput, cR: cR, output: output,
+                    oR: oR)
+            {
+                return Decimal(sign: .plus, exponent: -9, significand: Decimal(nano))
+            }
+            let dollars =
+                Decimal(uncachedInput) * self.input
+                + Decimal(cachedInput) * self.cachedInput
+                + Decimal(output) * self.output
+            return dollars / 1_000_000
+        }
+
+        private static func totalNano(
+            uncached: Int64, iR: Int64, cached: Int64, cR: Int64, output: Int64, oR: Int64
+        ) -> Int64? {
+            let (p1, o1) = uncached.multipliedReportingOverflow(by: iR)
+            let (p2, o2) = cached.multipliedReportingOverflow(by: cR)
+            let (p3, o3) = output.multipliedReportingOverflow(by: oR)
+            guard !(o1 || o2 || o3) else { return nil }
+            let (s1, a1) = p1.addingReportingOverflow(p2)
+            let (s2, a2) = s1.addingReportingOverflow(p3)
+            return (a1 || a2) ? nil : s2
         }
     }
 
@@ -68,16 +110,41 @@ enum CodexPrices {
 
     /// The price of `model`, matched exactly after ``normalized(_:)``.
     static func price(for model: String) -> Price? {
-        table[normalized(model)]
+        if let exact = table[model] { return exact }
+        return table[normalized(model)]
     }
 
     /// Lowercase, without a leading `openai/` and without a trailing date such as
     /// `-2026-08-14`. No fuzzy matching: a wrong price is worse than none.
     static func normalized(_ model: String) -> String {
-        var name = model.lowercased()
-        if name.hasPrefix("openai/") { name.removeFirst("openai/".count) }
-        if let match = name.firstMatch(of: /-\d{4}-\d{2}-\d{2}$/) {
-            name.removeSubrange(match.range)
+        let utf8 = model.utf8
+        var hasUpper = false
+        for b in utf8 where b >= 0x41 && b <= 0x5A {
+            hasUpper = true
+            break
+        }
+        var name = hasUpper ? model.lowercased() : model
+        let prefix = "openai/"
+        if name.hasPrefix(prefix) {
+            name.removeFirst(prefix.count)
+        }
+        // Strip trailing `-YYYY-MM-DD` (11 ASCII bytes).
+        let bytes = name.utf8
+        if bytes.count >= 11 {
+            let start = bytes.index(bytes.endIndex, offsetBy: -11)
+            func isDigit(_ offset: Int) -> Bool {
+                let b = bytes[bytes.index(start, offsetBy: offset)]
+                return b >= 0x30 && b <= 0x39
+            }
+            if bytes[start] == 0x2D,
+                isDigit(1), isDigit(2), isDigit(3), isDigit(4),
+                bytes[bytes.index(start, offsetBy: 5)] == 0x2D,
+                isDigit(6), isDigit(7),
+                bytes[bytes.index(start, offsetBy: 8)] == 0x2D,
+                isDigit(9), isDigit(10)
+            {
+                name = String(name[..<start])
+            }
         }
         return name
     }
@@ -94,23 +161,23 @@ enum CodexPrices {
         }
         let rates =
             counts.input > longContextThreshold ? price.longContext ?? price.rates : price.rates
-        var dollars = Decimal(counts.output) * rates.output
-        var unpricedTokens: Int64 = 0
+        let cost: Decimal
+        let unpricedTokens: Int64
         // A missing breakdown is zero; an invalid one (nil) cannot split the input.
-        if let cache, let parts = TokenRecord.sum([cache.cachedInput, cache.cacheWrite]),
+        if let cache, let parts = TokenRecord.sum(cache.cachedInput, cache.cacheWrite),
             parts <= counts.input
         {
             let uncached = counts.input - parts
-            dollars +=
-                Decimal(uncached) * rates.input + Decimal(cache.cachedInput)
-                * rates.cachedInput
+            cost = rates.cost(
+                uncachedInput: uncached, cachedInput: cache.cachedInput, output: counts.output)
             unpricedTokens = cache.cacheWrite
         } else {
             // The breakdown does not fit the input, so the input has no price.
+            cost = rates.cost(uncachedInput: 0, cachedInput: 0, output: counts.output)
             unpricedTokens = counts.input
         }
         return TokenRecord(
-            date: date, count: count, cost: dollars / 1_000_000, unpricedTokens: unpricedTokens)
+            date: date, count: count, cost: cost, unpricedTokens: unpricedTokens)
     }
 
     /// `model` when the table has no price for it, for the price note.

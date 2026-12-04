@@ -19,7 +19,15 @@ struct GrokHistoryParser: HistoryFileParser {
     var recordCount: Int { records.count }
 
     mutating func append(_ line: Data, offset: Int64, decoder: JSONDecoder) {
-        guard let entry = try? decoder.decode(GrokUpdateLine.self, from: line) else {
+        line.withUnsafeBytes { raw in
+            append(raw.bindMemory(to: UInt8.self), offset: offset, decoder: decoder)
+        }
+    }
+
+    mutating func append(
+        _ line: UnsafeBufferPointer<UInt8>, offset: Int64, decoder _: JSONDecoder
+    ) {
+        guard let entry = GrokUpdateLine.parse(line) else {
             isPartial = true
             return
         }
@@ -36,9 +44,8 @@ struct GrokHistoryParser: HistoryFileParser {
         for (model, usage) in models {
             // Total tokens are input plus output; cache and reasoning are inside them.
             guard
-                let count = TokenRecord.sum([
-                    usage.input?.value, HistoryJSON.Count.orZero(usage.output),
-                ])
+                let count = TokenRecord.sum(
+                    usage.input?.value, HistoryJSON.Count.orZero(usage.output))
             else {
                 isPartial = true
                 continue

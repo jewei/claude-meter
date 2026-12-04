@@ -39,9 +39,9 @@ public final class BlockingIO: Sendable {
     }
 
     /// The pool for quota reads: credentials, auth files, databases, and the reading archive.
-    public static let shared = BlockingIO(label: "quota")
+    public static let shared = BlockingIO(label: "quota", qos: .userInitiated)
     /// The pool for local history scans.
-    public static let history = BlockingIO(label: "history")
+    public static let history = BlockingIO(label: "history", qos: .utility)
 
     /// The most abandoned operations that may still hold threads. New work fails fast beyond
     /// this, so a stuck volume cannot exhaust the thread pool.
@@ -90,13 +90,14 @@ public final class BlockingIO: Sendable {
     /// `timeLimit` starts the time limit of each call. A test can pass one that ends a wait
     /// only when the test says, so load on the machine cannot make a call time out.
     init(
-        label: String, capacity: Int = 16, attributes: DispatchQueue.Attributes = .concurrent,
+        label: String, capacity: Int = 16, qos: DispatchQoS = .utility,
+        attributes: DispatchQueue.Attributes = .concurrent,
         timeLimit: @escaping TimeLimit = BlockingIO.realTime
     ) {
         self.capacity = capacity
         self.timeLimit = timeLimit
         queue = DispatchQueue(
-            label: "com.jewei.claudemeter.blocking-io.\(label)", qos: .utility,
+            label: "com.jewei.claudemeter.blocking-io.\(label)", qos: qos,
             attributes: attributes)
     }
 

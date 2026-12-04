@@ -56,7 +56,10 @@ struct LaunchAtLoginRow: View {
             NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
         ) { _ in state.read() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
-            _ in state.read()
+            note in
+            if (note.object as? NSWindow)?.styleMask.contains(.titled) == true {
+                state.read()
+            }
         }
     }
 

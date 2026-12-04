@@ -54,6 +54,18 @@ public struct SystemKeychain: Keychain {
         }
     }
 
+    public func hasItem(service: String, account: String?) throws(KeychainError) -> Bool {
+        try ensureAllowed()
+        var query = baseQuery(service: service, account: account)
+        query[kSecReturnAttributes] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return false }
+        try check(status)
+        return true
+    }
+
     public func setPassword(
         _ password: Data, service: String, account: String
     ) throws(KeychainError) {

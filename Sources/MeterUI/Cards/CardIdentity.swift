@@ -13,7 +13,9 @@ struct CardIdentity: View {
         case compact
     }
 
-    let card: CardModel
+    let title: String
+    let plan: PlanBadge?
+    let sharesLogin: Bool
     var layout = Layout.compact
     var fontSize: CGFloat = 14
 
@@ -34,17 +36,17 @@ struct CardIdentity: View {
     }
 
     private var name: some View {
-        Text(card.title)
+        Text(title)
             .font(MeterFont.display(fontSize, .semibold))
             .foregroundStyle(Palette.ink)
-            .help(card.title)
+            .help(title)
     }
 
     @ViewBuilder private var badges: some View {
-        if card.plan != nil || card.sharesLogin {
+        if plan != nil || sharesLogin {
             HStack(spacing: 5) {
-                if let plan = card.plan { PlanBadgeView(badge: plan) }
-                if card.sharesLogin {
+                if let plan { PlanBadgeView(badge: plan) }
+                if sharesLogin {
                     ChipView(
                         text: "same login",
                         help: "Two folders are signed in to the same account. They share one quota."

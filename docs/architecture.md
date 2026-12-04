@@ -65,7 +65,9 @@ protocol UsageProvider: Sendable {
 
 - `reconcile` uses local reads only. It removes accounts that left the configuration and
   observations whose owner changed (see retention). The store publishes a changed result
-  before the fetch, so a changed login disappears at once.
+  before the fetch, so a changed login disappears at once. During a refresh,
+  `fetch(previous:onReconciled:)` lets a provider reconcile and fetch in one pass so local
+  credentials and configuration are read once instead of twice.
 - `fetch` returns every configured account. A failed account is either kept as stale with
   its issue (`AccountUsage.retained(issue:now:)`) or listed as unavailable
   (`AccountUsage.unavailable`). It throws `ProviderError` only when the provider as a whole
@@ -93,7 +95,8 @@ Each provider has at most one refresh in flight, identified by a token.
    the deadline): keep an observed previous value as `.stale`, and the accounts of a failed
    reading as `.failed(issue, partial:)`, so a first 429 hold reaches the next fetch.
    Otherwise `.failed(issue)`. Cancellation changes nothing.
-6. Save the published value to the reading archive (newest value wins, written off-main).
+6. Save the published value to the reading archive (newest value wins, coalesced over a short
+   debounce window off-main and flushed on quit).
 
 Disabling a provider cancels its refresh, removes its readings, and rejects late results.
 History refreshes follow the same pattern with their own tokens and a 20 s deadline.

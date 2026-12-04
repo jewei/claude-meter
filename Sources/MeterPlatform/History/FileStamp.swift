@@ -17,6 +17,20 @@ struct FileStamp: Hashable, Sendable {
         var info = stat()
         guard fstat(descriptor, &info) == 0 else { throw .unreadable(errno: errno) }
         guard info.st_mode & S_IFMT == S_IFREG, info.st_size >= 0 else { throw .notRegularFile }
+        self.init(info: info)
+    }
+
+    /// The stamp of a regular file at `path` without following symlinks or opening it.
+    /// Returns nil when missing, a symlink, a special file, or unreadable.
+    init?(lstatPath path: String) {
+        var info = stat()
+        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size >= 0 else {
+            return nil
+        }
+        self.init(info: info)
+    }
+
+    private init(info: stat) {
         device = info.st_dev
         inode = info.st_ino
         size = info.st_size

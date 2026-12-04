@@ -89,6 +89,11 @@ public final class UsageStore {
         }
     }
 
+    /// Writes any pending debounced reading archive changes to disk immediately.
+    public func flushArchive() {
+        archive?.flush()
+    }
+
     /// Sets the providers that may refresh. Disabling clears the provider's readings.
     public func setEnabled(_ ids: Set<ProviderID>) {
         let removed = enabled.subtracting(ids)
@@ -185,17 +190,21 @@ public final class UsageStore {
         defer { finishQuota(id, token: token) }
         // One deadline covers reconcile and fetch, and holds even when the provider ignores
         // cancellation, so a stuck provider never stays "refreshing".
-        let start = ContinuousClock.now
         do {
-            let reconciled = try await withDeadline(quotaLimit) {
-                await provider.reconcile(previous)
+            guard fetches else {
+                guard let previous else { return }
+                let reconciled = try await withDeadline(quotaLimit) {
+                    await provider.reconcile(previous)
+                }
+                guard isCurrentQuota(id, token) else { return }
+                if reconciled != previous { applyReconciled(reconciled, for: id) }
+                return
             }
-            guard isCurrentQuota(id, token) else { return }
-            if reconciled != previous { applyReconciled(reconciled, for: id) }
-            guard fetches else { return }
-            let remaining = quotaLimit - (ContinuousClock.now - start)
-            let usage = try await withDeadline(max(remaining, .zero)) {
-                try await provider.fetch(previous: reconciled)
+            let onReconciled: @Sendable (ProviderUsage?) async -> Void = { [weak self] reconciled in
+                await self?.applyReconciledIfCurrent(reconciled, for: id, token: token)
+            }
+            let usage = try await withDeadline(quotaLimit) {
+                try await provider.fetch(previous: previous, onReconciled: onReconciled)
             }
             guard isCurrentQuota(id, token) else { return }
             publish(usage, for: id)
@@ -205,6 +214,13 @@ public final class UsageStore {
             guard isCurrentQuota(id, token) else { return }
             recordFailure(Self.failure(error, provider: id, isHistory: false), for: id)
         }
+    }
+
+    private func applyReconciledIfCurrent(
+        _ usage: ProviderUsage?, for id: ProviderID, token: UUID
+    ) {
+        guard isCurrentQuota(id, token) else { return }
+        applyReconciled(usage, for: id)
     }
 
     private func isCurrentQuota(_ id: ProviderID, _ token: UUID) -> Bool {

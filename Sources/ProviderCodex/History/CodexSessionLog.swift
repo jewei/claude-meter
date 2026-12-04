@@ -64,7 +64,15 @@ struct CodexSessionLog: HistoryFileParser {
     var isPartial: Bool { hasInvalidCounters || hasMalformedLines }
 
     mutating func append(_ line: Data, offset: Int64, decoder: JSONDecoder) {
-        guard let entry = try? decoder.decode(CodexLogLine.self, from: line) else {
+        line.withUnsafeBytes { raw in
+            append(raw.bindMemory(to: UInt8.self), offset: offset, decoder: decoder)
+        }
+    }
+
+    mutating func append(
+        _ line: UnsafeBufferPointer<UInt8>, offset: Int64, decoder _: JSONDecoder
+    ) {
+        guard let entry = CodexLogLine.parse(line) else {
             hasMalformedLines = true
             return
         }

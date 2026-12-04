@@ -32,6 +32,8 @@ import SwiftUI
     private let screenObserver = ScreenObserverCleanup()
     /// What the button shows now.
     private var shown: MenuBarModel?
+    /// Screen scales and bar height used by the last draw, to ignore unrelated display events.
+    private var drawnGeometry: (scales: Set<CGFloat>, height: CGFloat)?
 
     init(model: AppModel) {
         self.model = model
@@ -65,7 +67,7 @@ import SwiftUI
             forName: NSApplication.didChangeScreenParametersNotification, object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.draw() }
+            MainActor.assumeIsolated { self?.screenParametersChanged() }
         }
     }
 
@@ -85,9 +87,16 @@ import SwiftUI
         if menuBar.accessibilityLabel != shown?.accessibilityLabel {
             statusItem.button?.setAccessibilityLabel(menuBar.accessibilityLabel)
         }
+        // Refreshing toggles only `accessibilityLabel` while pixels stay identical; skip bitmap
+        // rasterization unless visual fields changed.
+        let visualsChanged =
+            shown == nil || menuBar.icon != shown?.icon || menuBar.text != shown?.text
+            || menuBar.isDimmed != shown?.isDimmed
         shown = menuBar
-        draw()
-        updateFrames()
+        if visualsChanged {
+            draw()
+            updateFrames()
+        }
     }
 
     /// Tracks the properties read by ``render()`` and re-arms once per change.
@@ -106,15 +115,31 @@ import SwiftUI
     private func draw() {
         guard let shown, let button = statusItem.button else { return }
         let label = MenuBarLabel(model: shown)
-        let scales = Set(NSScreen.screens.map(\.backingScaleFactor) + [2])
+        let scales = Self.currentScales()
+        let height = NSStatusBar.system.thickness
         guard
             let image = MenuBarImage.make(
-                label, padding: Self.horizontalPadding, height: NSStatusBar.system.thickness,
-                scales: scales)
+                label, padding: Self.horizontalPadding, height: height, scales: scales)
         else { return }
+        drawnGeometry = (scales, height)
         button.image = image.ink
         badgeView.image = image.badge
         if statusItem.length != image.ink.size.width { statusItem.length = image.ink.size.width }
+    }
+
+    private func screenParametersChanged() {
+        let scales = Self.currentScales()
+        let height = NSStatusBar.system.thickness
+        if let drawnGeometry, drawnGeometry.scales == scales, drawnGeometry.height == height {
+            return
+        }
+        draw()
+    }
+
+    private static func currentScales() -> Set<CGFloat> {
+        var scales: Set<CGFloat> = [2]
+        for screen in NSScreen.screens { scales.insert(screen.backingScaleFactor) }
+        return scales
     }
 
     /// Runs the frame clock while the loading arrow turns, unless Reduce Motion is on.

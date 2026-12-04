@@ -51,7 +51,8 @@ struct BarCardView: View {
         } label: {
             HStack(spacing: 7) {
                 ProviderMark(provider: card.provider)
-                CardIdentity(card: card)
+                CardIdentity(
+                    title: card.title, plan: card.plan, sharesLogin: card.sharesLogin)
                 Spacer(minLength: 4)
                 GaugeValueText(
                     gauge: bars.headline, size: 14, color: bars.headline.severity.headlineInk)

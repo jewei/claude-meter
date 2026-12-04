@@ -5,6 +5,13 @@ import MeterDomain
 struct CardBuilder {
     let context: PresentationContext
     let meter: MainMeter
+    private let tokenRows: TokenRowsBuilder
+
+    init(context: PresentationContext, meter: MainMeter) {
+        self.context = context
+        self.meter = meter
+        self.tokenRows = TokenRowsBuilder(context: context)
+    }
 
     private var gauges: GaugeBuilder { GaugeBuilder(context: context) }
 
@@ -66,9 +73,7 @@ struct CardBuilder {
             let limits = gauges.scoped(account)
             if !limits.isEmpty { details.append(.limits(limits)) }
         }
-        if let tokens = TokenRowsBuilder(context: context).model(
-            provider: provider, account: account.id)
-        {
+        if let tokens = tokenRows.model(provider: provider, account: account.id) {
             details.append(.tokens(tokens))
         }
         return CardModel(
@@ -99,9 +104,25 @@ struct CardBuilder {
         let session = account.bindingWindow(.session)
         let weekly = account.bindingWindow(.weekly)
         var bars: [GaugeModel] = []
-        if session?.usedPercent != nil { bars.append(gauges.session(account)) }
-        if weekly?.usedPercent != nil { bars.append(gauges.weekly(account)) }
-        if bars.isEmpty { bars.append(gauges.session(account)) }
+        bars.reserveCapacity(2)
+        if session?.usedPercent != nil {
+            bars.append(
+                gauges.gauge(
+                    session, title: "Session", shortTitle: GaugeBuilder.sessionShortTitle,
+                    account: account))
+        }
+        if weekly?.usedPercent != nil {
+            bars.append(
+                gauges.gauge(
+                    weekly, title: "Weekly", shortTitle: GaugeBuilder.weeklyShortTitle,
+                    account: account))
+        }
+        if bars.isEmpty {
+            bars.append(
+                gauges.gauge(
+                    session, title: "Session", shortTitle: GaugeBuilder.sessionShortTitle,
+                    account: account))
+        }
 
         var caption: [String] = []
         if let credits = account.balance(.credits) {

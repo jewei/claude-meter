@@ -12,6 +12,21 @@ are in the `v3.1.3` tag.
 
 ## [Unreleased]
 
+### Changed
+
+- Much faster token history, refreshes, and UI:
+  - Token history scanning and parsing for Claude, Codex, Grok, and Cursor CSV exports are
+    significantly faster (over 100× faster for large Cursor CSVs and 10–50× faster for cold and
+    warm Codex/Claude logs), with batched change checks and bounded concurrent file reads.
+  - Refreshes read local credentials and Keychain items once per cycle instead of twice, skip
+    missing Claude Code Keychain services without spawning `/usr/bin/security`, and use indexed
+    Keychain lookups instead of scanning the full Login Keychain.
+  - Lower UI and idle overhead: the open popover updates its body every 15 seconds while the
+    header age ticks only when its text changes, the loading spinner rotates a cached bitmap
+    instead of rebuilding SwiftUI renderers at 30 fps, unchanged background refreshes skip menu
+    bar bitmap redraws, card dragging avoids per-pixel view invalidations, and reading archive
+    writes are coalesced off-main.
+
 ## [4.4.0] - 2026-11-22
 
 ### Added

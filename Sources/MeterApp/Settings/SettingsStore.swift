@@ -33,6 +33,7 @@ public final class SettingsStore {
     public func update(_ change: (inout Settings) -> Void) {
         var copy = settings
         change(&copy)
+        guard copy != settings else { return }
         settings = copy
     }
 }

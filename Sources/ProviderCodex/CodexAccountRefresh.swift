@@ -76,8 +76,15 @@ struct CodexAccountRefresh: Sendable {
     /// that stops (``CodexLogin/Route/stop(_:status:)``) sends nothing either. HTTP 429 with a
     /// retry time goes into ``rateLimitHolds`` before the owner is read again. Throws only
     /// `CancellationError`.
-    func run(_ home: CodexHome, issued: RateLimitHolds) async throws -> Outcome {
-        let before = try await CodexLogin.read(home, timeout: fileReadLimit)
+    func run(
+        _ home: CodexHome, issued: RateLimitHolds, prefetchedLogin: CodexLogin? = nil
+    ) async throws -> Outcome {
+        let before: CodexLogin
+        if let prefetchedLogin {
+            before = prefetchedLogin
+        } else {
+            before = try await CodexLogin.read(home, timeout: fileReadLimit)
+        }
         let now = now()
         // Memory is read here, not at the start of the fetch, so a 429 that another home of
         // this login got since then holds this home too.

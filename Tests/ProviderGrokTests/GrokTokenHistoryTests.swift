@@ -135,6 +135,18 @@ import Testing
         #expect(!result.history(for: .default).isPartial)
     }
 
+    /// A null model entry has no input count, so it makes history partial while the other
+    /// models in the turn still count.
+    @Test func aNullModelEntryMakesHistoryPartial() async throws {
+        let home = try TemporaryDirectory()
+        defer { home.remove() }
+        let models: [String: Any] = ["m": usage(input: 10, output: 1), "n": NSNull()]
+        try home.write(try turn("mixed", models: models), to: "sessions/a/updates.jsonl")
+        let result = try await history(home)
+        #expect(tokens(result) == 11)
+        #expect(result.history(for: .default).isPartial)
+    }
+
     @Test func aNumericTimestampIsSecondsOrMilliseconds() async throws {
         let home = try TemporaryDirectory()
         defer { home.remove() }

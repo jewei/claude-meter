@@ -2,18 +2,28 @@ import Foundation
 import MeterPlatform
 
 extension CodexSessionLog {
+    /// Streams owned records into `consume` without allocating an intermediate array.
+    /// Returns true when some tokens could not be resolved.
+    func forEachOwnedRecord(
+        parent: CodexSessionLog?, _ consume: (TokenRecord) -> Void
+    ) -> Bool {
+        guard hasMetadata, !invalidOwnership else { return true }
+        let boundary = needsOwnedBoundary ? ownedBoundary(parent: parent) : (0, .zero)
+        guard let (start, baseline) = boundary else { return true }
+        var walk = CounterWalk(baseline: baseline, isPartial: hasInvalidCounters)
+        for event in events[start...] { walk.add(event, consume: consume) }
+        return walk.isPartial
+    }
+
     /// The records that this session owns, and whether some tokens could not be resolved.
     ///
     /// A fork or subagent counts only the events after its owned boundary, measured from the
     /// counters that it inherited. Without a boundary the session counts nothing and is
     /// partial, so inherited tokens are never counted twice.
     func ownedRecords(parent: CodexSessionLog?) -> (records: [TokenRecord], isPartial: Bool) {
-        guard hasMetadata, !invalidOwnership else { return ([], true) }
-        let boundary = needsOwnedBoundary ? ownedBoundary(parent: parent) : (0, .zero)
-        guard let (start, baseline) = boundary else { return ([], true) }
-        var walk = CounterWalk(baseline: baseline, isPartial: hasInvalidCounters)
-        for event in events[start...] { walk.add(event) }
-        return (walk.records, walk.isPartial)
+        var records: [TokenRecord] = []
+        let isPartial = forEachOwnedRecord(parent: parent) { records.append($0) }
+        return (records, isPartial)
     }
 
     /// The first owned event and the counters that the inherited history had reached.
@@ -73,7 +83,6 @@ private struct CounterWalk {
 
     let baseline: CodexTokenCounts
     private(set) var isPartial: Bool
-    private(set) var records: [TokenRecord] = []
     private var watermark: CodexTokenCounts
     private var responses: [String: CodexTokenCounts] = [:]
     private var lastOnly: Set<LastOnlyKey> = []
@@ -98,7 +107,7 @@ private struct CounterWalk {
             date: event.date, counts: delta, cache: event.lastCache, model: event.model)
     }
 
-    mutating func add(_ event: CodexSessionLog.Event) {
+    mutating func add(_ event: CodexSessionLog.Event, consume: (TokenRecord) -> Void) {
         if let id = event.responseID, let previous = responses[id] {
             if let last = event.last, last != previous { isPartial = true }
             if let total = event.total { watermark = watermark.maximum(total) }
@@ -143,7 +152,7 @@ private struct CounterWalk {
         }
         if let id = event.responseID { responses[id] = event.last ?? delta }
         if let record = Self.record(delta, event: event) {
-            records.append(record)
+            consume(record)
         } else {
             isPartial = true
         }

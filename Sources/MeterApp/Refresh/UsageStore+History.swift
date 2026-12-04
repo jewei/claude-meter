@@ -46,18 +46,18 @@ extension UsageStore {
         let id = source.id
         let date = attempt.date
         defer { finishHistory(id, token: token) }
-        let start = ContinuousClock.now
         let limit = historyLimit
         do {
             // The same lifecycle as quota: drop a held history whose login changed at once,
             // then read with the held history as `previous`.
             let previous = histories[id]?.value
-            let reconciled = try await withDeadline(limit) { await source.reconcile(previous) }
-            guard isCurrentHistory(id, token) else { return }
-            if reconciled != previous { applyReconciledHistory(reconciled, for: id) }
-            let remaining = limit - (ContinuousClock.now - start)
-            let history = try await withDeadline(max(remaining, .zero)) {
-                try await source.history(now: date, previous: reconciled)
+            let onReconciled: @Sendable (ProviderTokenHistory?) async -> Void = {
+                [weak self] reconciled in
+                await self?.applyReconciledHistoryIfCurrent(reconciled, for: id, token: token)
+            }
+            let history = try await withDeadline(limit) {
+                try await source.history(
+                    now: date, previous: previous, onReconciled: onReconciled)
             }
             guard isCurrentHistory(id, token) else { return }
             historyAttempts[id] = attempt
@@ -76,6 +76,13 @@ extension UsageStore {
                 histories[id] = .failed(failure.issue)
             }
         }
+    }
+
+    private func applyReconciledHistoryIfCurrent(
+        _ history: ProviderTokenHistory?, for id: ProviderID, token: UUID
+    ) {
+        guard isCurrentHistory(id, token) else { return }
+        applyReconciledHistory(history, for: id)
     }
 
     /// Keeps the outer state and replaces the value; nil removes the history. As for quota,

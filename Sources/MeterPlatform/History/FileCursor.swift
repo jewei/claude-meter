@@ -50,6 +50,19 @@ struct FileCursor<Parser: HistoryFileParser>: Sendable {
         offset == stamp.size && !skippedRecordLine && !reachedRecordLimit && !isSkippingLine
     }
 
+    /// Fast unchanged check via a single `lstat` syscall (no `open`/`fstat`/`close`).
+    /// Returns the file's current stamp when it is a regular file so callers can estimate
+    /// remaining bytes to read.
+    static func probe(_ path: String, after previous: FileCursor?) -> (
+        unchanged: Bool, stamp: FileStamp?
+    ) {
+        guard let stamp = FileStamp(lstatPath: path) else { return (false, nil) }
+        if let previous, previous.stamp == stamp, previous.offset == stamp.size {
+            return (true, stamp)
+        }
+        return (false, stamp)
+    }
+
     /// Reads the lines that were appended to the file at `path` after `previous`.
     ///
     /// `available` is what is left of the scan byte budget. This call blocks; run it inside
@@ -58,6 +71,11 @@ struct FileCursor<Parser: HistoryFileParser>: Sendable {
         _ path: String, after previous: FileCursor?, available: Int, limits: HistoryLimits,
         cancellation: BlockingIO.Cancellation
     ) throws -> Progress {
+        if let previous, let stamp = FileStamp(lstatPath: path),
+            previous.stamp == stamp, previous.offset == stamp.size
+        {
+            return Progress(outcome: .unchanged)
+        }
         let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else {
             let error: FileReadError =
@@ -140,31 +158,60 @@ struct FileCursor<Parser: HistoryFileParser>: Sendable {
         var remaining = allowance
         var line = Data()
         var lines = 0
+        let bufferCapacity = min(
+            HistoryLimits.chunkBytes, max(1, min(allowance, Int(stamp.size - position))))
+        let rawBuffer = UnsafeMutableRawBufferPointer.allocate(
+            byteCount: bufferCapacity, alignment: 1)
+        defer { rawBuffer.deallocate() }
+        // A buffer of at least one byte always has an address.
+        guard let rawBase = rawBuffer.baseAddress else { throw FileReadError.changed }
+        let byteBase = rawBase.assumingMemoryBound(to: UInt8.self)
+
         while position < stamp.size, remaining > 0, !reachedRecordLimit {
             if cancellation.isCancelled { throw CancellationError() }
-            let wanted = min(HistoryLimits.chunkBytes, remaining, Int(stamp.size - position))
-            let chunk = try reader.read(at: position, count: wanted)
-            guard !chunk.isEmpty else { throw FileReadError.changed }
-            remaining -= chunk.count
-            var start = chunk.startIndex
-            while start < chunk.endIndex, !reachedRecordLimit {
-                guard let newline = Self.newline(in: chunk, from: start) else {
-                    collect(chunk[start...], into: &line, limit: limits.lineBytes)
+            let wanted = min(bufferCapacity, remaining, Int(stamp.size - position))
+            let sliceBuffer = UnsafeMutableRawBufferPointer(
+                start: rawBuffer.baseAddress, count: wanted)
+            let count = try reader.readInto(at: position, buffer: sliceBuffer)
+            guard count > 0 else { throw FileReadError.changed }
+            remaining -= count
+            var start = 0
+            while start < count, !reachedRecordLimit {
+                let foundPtr = memchr(byteBase + start, 0x0A, count - start)
+                guard let foundPtr else {
+                    let tail = UnsafeBufferPointer(start: byteBase + start, count: count - start)
+                    collect(tail, into: &line, limit: limits.lineBytes)
                     break
                 }
-                collect(chunk[start..<newline], into: &line, limit: limits.lineBytes)
-                if !isSkippingLine, !line.isEmpty {
-                    parser.append(line, offset: offset, decoder: decoder)
-                    lines += 1
+                let newline = byteBase.distance(
+                    to: foundPtr.assumingMemoryBound(to: UInt8.self))
+                let segmentLen = newline - start
+                if !isSkippingLine && line.isEmpty && segmentLen <= limits.lineBytes {
+                    if segmentLen > 0 {
+                        let segment = UnsafeBufferPointer(
+                            start: byteBase + start, count: segmentLen)
+                        parser.append(segment, offset: offset, decoder: decoder)
+                        lines += 1
+                    }
+                } else {
+                    let segment = UnsafeBufferPointer(start: byteBase + start, count: segmentLen)
+                    collect(segment, into: &line, limit: limits.lineBytes)
+                    if !isSkippingLine, !line.isEmpty {
+                        line.withUnsafeBytes { raw in
+                            let buf = raw.bindMemory(to: UInt8.self)
+                            parser.append(buf, offset: offset, decoder: decoder)
+                        }
+                        lines += 1
+                    }
+                    line.removeAll(keepingCapacity: true)
                 }
-                line.removeAll(keepingCapacity: true)
                 isSkippingLine = false
-                skippedTail.removeAll()
-                offset = position + Int64(newline - chunk.startIndex) + 1
+                if !skippedTail.isEmpty { skippedTail.removeAll() }
+                offset = position + Int64(newline) + 1
                 start = newline + 1
                 if parser.recordCount >= limits.fileRecords { reachedRecordLimit = true }
             }
-            position += Int64(chunk.count)
+            position += Int64(count)
             // The consumed part of a long line is never read again.
             if isSkippingLine { offset = position }
         }
@@ -172,14 +219,22 @@ struct FileCursor<Parser: HistoryFileParser>: Sendable {
     }
 
     /// Adds bytes to the current line, or starts skipping it when it grows past `limit`.
-    private mutating func collect(_ bytes: Data, into line: inout Data, limit: Int) {
+    private mutating func collect(
+        _ bytes: UnsafeBufferPointer<UInt8>, into line: inout Data, limit: Int
+    ) {
         if isSkippingLine {
             noteSkipped(bytes)
         } else if line.count + bytes.count <= limit {
-            line.append(bytes)
+            if let base = bytes.baseAddress, !bytes.isEmpty {
+                line.append(base, count: bytes.count)
+            }
         } else {
             isSkippingLine = true
-            noteSkipped(line)
+            if !line.isEmpty {
+                line.withUnsafeBytes { raw in
+                    noteSkipped(raw.bindMemory(to: UInt8.self))
+                }
+            }
             noteSkipped(bytes)
             line.removeAll()
         }
@@ -188,7 +243,7 @@ struct FileCursor<Parser: HistoryFileParser>: Sendable {
     /// Looks for the parser's record marker in the skipped bytes without copying the whole
     /// chunk. Only the short overlap between ``skippedTail`` and the start of `bytes` is joined,
     /// so a marker split between two reads is still found.
-    private mutating func noteSkipped(_ bytes: Data) {
+    private mutating func noteSkipped(_ bytes: UnsafeBufferPointer<UInt8>) {
         guard !skippedRecordLine else { return }
         guard let marker = Parser.recordMarker, !marker.isEmpty else {
             skippedRecordLine = true
@@ -197,24 +252,36 @@ struct FileCursor<Parser: HistoryFileParser>: Sendable {
         let overlap = marker.count - 1
         if !skippedTail.isEmpty, overlap > 0 {
             var bridge = skippedTail
-            bridge.append(bytes.prefix(overlap))
+            let prefixCount = min(overlap, bytes.count)
+            if let base = bytes.baseAddress, prefixCount > 0 {
+                bridge.append(base, count: prefixCount)
+            }
             if bridge.range(of: marker) != nil {
                 skippedRecordLine = true
                 return
             }
         }
-        if bytes.range(of: marker) != nil {
+        if Self.contains(marker, in: bytes) {
             skippedRecordLine = true
             return
         }
-        guard overlap > 0 else { return }
+        guard overlap > 0, let base = bytes.baseAddress, !bytes.isEmpty else { return }
         if bytes.count >= overlap {
-            skippedTail = Data(bytes.suffix(overlap))
+            skippedTail = Data(bytes: base + (bytes.count - overlap), count: overlap)
         } else {
-            skippedTail.append(bytes)
+            skippedTail.append(base, count: bytes.count)
             if skippedTail.count > overlap {
                 skippedTail = Data(skippedTail.suffix(overlap))
             }
+        }
+    }
+
+    private static func contains(_ marker: Data, in haystack: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard !marker.isEmpty, haystack.count >= marker.count, let hayBase = haystack.baseAddress
+        else { return false }
+        return marker.withUnsafeBytes { raw in
+            guard let needleBase = raw.baseAddress else { return false }
+            return memmem(hayBase, haystack.count, needleBase, raw.count) != nil
         }
     }
 
@@ -222,16 +289,6 @@ struct FileCursor<Parser: HistoryFileParser>: Sendable {
         let count = Int(min(Int64(HistoryLimits.sampleBytes), offset))
         head = try reader.read(at: 0, count: count)
         boundary = try reader.read(at: offset - Int64(count), count: count)
-    }
-
-    private static func newline(in chunk: Data, from start: Int) -> Int? {
-        chunk.withUnsafeBytes { buffer -> Int? in
-            let relative = start - chunk.startIndex
-            guard let base = buffer.baseAddress, relative < buffer.count,
-                let found = memchr(base + relative, 0x0A, buffer.count - relative)
-            else { return nil }
-            return chunk.startIndex + base.distance(to: UnsafeRawPointer(found))
-        }
     }
 }
 
@@ -246,6 +303,20 @@ private struct CountingReader {
             let data = try LocalFile.read(descriptor, from: offset, count: count)
             bytesRead += data.count
             return data
+        } catch {
+            if case .unreadable(let code) = error { throw .unreadable(errno: code) }
+            throw .unreadable(errno: EIO)
+        }
+    }
+
+    mutating func readInto(
+        at offset: Int64, buffer: UnsafeMutableRawBufferPointer
+    ) throws(FileReadError) -> Int {
+        guard !buffer.isEmpty else { return 0 }
+        do {
+            let count = try LocalFile.readInto(descriptor, from: offset, buffer: buffer)
+            bytesRead += count
+            return count
         } catch {
             if case .unreadable(let code) = error { throw .unreadable(errno: code) }
             throw .unreadable(errno: EIO)

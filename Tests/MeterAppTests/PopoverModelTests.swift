@@ -208,4 +208,36 @@ import Testing
         #expect(double.dragHint != nil)
         #expect(double.ringLegend != nil)
     }
+
+    @Test func updatedAgeAndNextChangeBoundaries() {
+        let observed = Date.reference(0)
+        let usage = Fixture.usage(.claude, Fixture.account("a", observedAt: observed))
+        let model = PopoverModel(
+            Fixture.context(
+                Fixture.settings(), readings: [.claude: Fixture.current(usage)], now: observed))
+        #expect(model.updatedAt == observed)
+        #expect(model.updatedText(at: observed.addingTimeInterval(4.9)) == "Just now")
+        #expect(model.updatedText(at: observed.addingTimeInterval(5)) == "5s ago")
+        #expect(model.updatedText(at: observed.addingTimeInterval(60)) == "1m ago")
+        #expect(
+            PopoverModel.nextUpdatedChange(
+                since: observed, after: observed.addingTimeInterval(2))
+                == observed.addingTimeInterval(5))
+        #expect(
+            PopoverModel.nextUpdatedChange(
+                since: observed, after: observed.addingTimeInterval(59.2))
+                == observed.addingTimeInterval(60))
+        #expect(
+            PopoverModel.nextUpdatedChange(
+                since: observed, after: observed.addingTimeInterval(60))
+                == observed.addingTimeInterval(120))
+        #expect(
+            PopoverModel.nextUpdatedChange(
+                since: observed, after: observed.addingTimeInterval(3_600))
+                == observed.addingTimeInterval(7_200))
+        #expect(
+            PopoverModel.nextUpdatedChange(
+                since: observed, after: observed.addingTimeInterval(86_400))
+                == observed.addingTimeInterval(172_800))
+    }
 }

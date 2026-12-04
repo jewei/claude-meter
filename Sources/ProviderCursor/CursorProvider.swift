@@ -66,19 +66,44 @@ public final class CursorProvider: UsageProvider, DiagnosticsReporting {
     /// stale while it belongs to the signed-in login, and otherwise reports the account as
     /// unavailable. Throws only `CancellationError`.
     public func fetch(previous: ProviderUsage?) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: nil)
+    }
+
+    public func fetch(
+        previous: ProviderUsage?,
+        onReconciled: @escaping @Sendable (ProviderUsage?) async -> Void
+    ) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: onReconciled)
+    }
+
+    private func fetchInternal(
+        previous: ProviderUsage?,
+        onReconciled: (@Sendable (ProviderUsage?) async -> Void)?
+    ) async throws -> ProviderUsage {
         let now = now()
-        let previous = previous?.account(.default)
+        let lookup = try await store.read()
+        let reconciled: ProviderUsage?
+        if let previous, let onReconciled {
+            reconciled =
+                previous.accounts.allSatisfy { $0.belongs(to: lookup.ownerStatus) }
+                ? previous : nil
+            if reconciled != previous { await onReconciled(reconciled) }
+            try Task.checkCancellation()
+        } else {
+            reconciled = previous
+        }
+        let prior = reconciled?.account(.default)
         let account: AccountUsage
-        switch try await store.read() {
+        switch lookup {
         case .missing:
-            account = failed(.signedOut, previous: previous, status: .signedOut, now: now)
+            account = failed(.signedOut, previous: prior, status: .signedOut, now: now)
         case .unreadable(let failure):
-            account = failed(failure, previous: previous, status: .unknown, now: now)
+            account = failed(failure, previous: prior, status: .unknown, now: now)
         case .found(let credentials):
-            account = try await fetch(credentials, previous: previous, now: now)
+            account = try await fetch(credentials, previous: prior, now: now)
         }
         // Log a change of state: a failure that clears, not every success.
-        if account.issue == nil, previous?.issue != nil {
+        if account.issue == nil, prior?.issue != nil {
             Self.log.notice("Cursor refresh recovered.")
         }
         return ProviderUsage(provider: .cursor, accounts: [account])

@@ -7,14 +7,16 @@ public enum AccountSelection {
     /// Pass accounts resolved at the render time (``AccountUsage/resolved(at:isStale:)``), so
     /// an expired window ranks by its reset value.
     public static func primary(in accounts: [AccountUsage], pinned: AccountID?) -> AccountUsage? {
-        let observed = accounts.filter(\.hasObservation)
         if let pinned {
-            return observed.first { $0.id == pinned }
+            return accounts.first { $0.hasObservation && $0.id == pinned }
         }
         var selected: AccountUsage?
-        for account in observed {
-            if let leader = selected, account.pressure <= leader.pressure { continue }
+        var leaderPressure = -Double.infinity
+        for account in accounts where account.hasObservation {
+            let p = account.pressure
+            if selected != nil && p <= leaderPressure { continue }
             selected = account
+            leaderPressure = p
         }
         return selected
     }

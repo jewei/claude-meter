@@ -68,7 +68,7 @@ struct UsageResponse: Sendable, Equatable {
 
     /// Decodes a response body. `now` filters reset grants that have not started or expired.
     init(data: Data, now: Date) throws(InvalidBody) {
-        guard case .object(let root)? = try? JSONDecoder().decode(JSONValue.self, from: data)
+        guard case .object(let root)? = JSONValue.parse(data)
         else { throw InvalidBody() }
         self.init(
             fiveHour: Self.window(root["five_hour"]),

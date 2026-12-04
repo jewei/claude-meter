@@ -15,6 +15,9 @@ public struct TokenDayTally: Sendable {
     public var isPartial = false
     /// True when the source has records, even if none fall inside the covered days.
     public var hasRecords = false
+    /// True when any record was dated after `now` (inside or beyond write tolerance), so a later
+    /// read with the same scan revision could count it.
+    public private(set) var hasFutureRecords = false
     /// Precomputed local day intervals `[start, nextDayStart)` covering `[start, now]`, so
     /// ``add(_:)`` never calls `Calendar.startOfDay(for:)` in its inner loop.
     private let dayBounds: [(start: Date, end: Date)]
@@ -62,6 +65,7 @@ public struct TokenDayTally: Sendable {
     public mutating func add(_ record: TokenRecord) {
         guard record.date >= start else { return }
         guard record.date <= now else {
+            hasFutureRecords = true
             if record.date > now.addingTimeInterval(Self.writeTolerance) { isPartial = true }
             return
         }

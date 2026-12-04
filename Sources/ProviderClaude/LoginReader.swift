@@ -27,8 +27,19 @@ struct LoginReader: Sendable {
     let fileTimeout: Duration
 
     /// Throws only `CancellationError`.
-    func read(_ slot: LoginSlot) async throws -> LoginRead {
-        switch try await keychain.credential(services: slot.services) {
+    func read(_ slot: LoginSlot, existingServices: Set<String>? = nil) async throws -> LoginRead {
+        let mayExist =
+            existingServices.map { existing in slot.services.contains { existing.contains($0) } }
+            ?? true
+        guard mayExist else {
+            return .failed(.credentialsMissing, status: .signedOut)
+        }
+        async let credentialRead = keychain.credential(
+            services: slot.services, existingServices: existingServices)
+        async let identityRead: LocalIdentity.Read? =
+            slot.identityFile != nil ? try await identity(slot.identityFile) : nil
+
+        switch try await credentialRead {
         case .missing:
             return .failed(.credentialsMissing, status: .signedOut)
         case .invalid:
@@ -37,7 +48,7 @@ struct LoginReader: Sendable {
             return .failed(.credentialsUnavailable, status: .unknown)
         case .found(let credential):
             let digest = AccountOwner.credential(Digest.sha256(credential.accessToken))
-            switch try await identity(slot.identityFile) {
+            switch try await identityRead ?? .absent {
             case .found(let identity):
                 return .signedIn(credential, owner: identity.owner ?? digest, identity: identity)
             case .absent:

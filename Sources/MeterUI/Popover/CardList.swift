@@ -22,10 +22,12 @@ struct CardList: View {
 
     @Environment(\.popoverIsVisible) private var isVisible
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState private var drag: CardDrag?
+    /// Only the dragged card's identity lives in gesture state, so pointer motion never
+    /// invalidates the list unless a neighbor midpoint is crossed and `preview` changes.
+    @GestureState private var draggedCard: CardID?
     /// The order that a drop would give. Only the drop changes the settings.
     @State private var preview: CardDragPreview?
-    @State private var frames: [CardID: CGRect] = [:]
+    @State private var frameStore = CardFrameStore()
     /// True from the first drag movement until just after the mouse goes up, so the release
     /// does not toggle the bar card under the pointer.
     @State private var isReordering = false
@@ -36,16 +38,20 @@ struct CardList: View {
         VStack(spacing: 10) {
             AccountsHeader(legend: accounts.ringLegend, dragHint: accounts.dragHint)
             ForEach(shown) { card in
-                let isDragged = drag?.card == card.id
+                let isDragged = draggedCard == card.id
                 let index = ids.firstIndex(of: card.id) ?? 0
                 CardView(card: card, model: model)
                     .scaleEffect(isDragged && !reduceMotion ? 1.02 : 1)
-                    .shadow(color: .black.opacity(isDragged ? 0.12 : 0), radius: 8, y: 4)
+                    .shadow(
+                        color: .black.opacity(isDragged ? 0.12 : 0),
+                        radius: isDragged ? 8 : 0,
+                        y: isDragged ? 4 : 0
+                    )
                     .zIndex(isDragged ? 1 : 0)
                     .onGeometryChange(for: CGRect.self) { proxy in
                         proxy.frame(in: .named(Self.space))
                     } action: { frame in
-                        frames[card.id] = frame
+                        frameStore.frames[card.id] = frame
                     }
                     .simultaneousGesture(
                         dragGesture(for: card.id), including: isVisible ? .all : .none
@@ -72,27 +78,31 @@ struct CardList: View {
         }
         .environment(\.isReorderingCards, isReordering)
         .coordinateSpace(.named(Self.space))
-        .onChange(of: drag) { _, drag in
-            guard let drag else {
-                endDrag()
-                return
-            }
-            if !isReordering { isReordering = true }
-            let target = CardReorder.targetIndex(
-                moving: drag.card, to: drag.location, in: shown.map(\.id), frames: frames)
-            guard let next = accounts.dragPreview(moving: drag.card, to: target, after: preview),
-                next != preview
-            else { return }
-            withAnimation(Motion.disclosure(reduceMotion: reduceMotion)) { preview = next }
+        .onChange(of: draggedCard) { _, active in
+            if active == nil { endDrag() }
         }
     }
 
     private func dragGesture(for card: CardID) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .named(Self.space))
-            .updating($drag) { value, state, _ in
-                state = CardDrag(card: card, location: value.location)
+            .updating($draggedCard) { _, state, _ in
+                if state != card { state = card }
+            }
+            .onChanged { value in
+                updateDrag(card: card, location: value.location)
             }
             .onEnded { _ in drop() }
+    }
+
+    private func updateDrag(card: CardID, location: CGPoint) {
+        if !isReordering { isReordering = true }
+        let shownIDs = accounts.cards(during: preview).map(\.id)
+        let target = CardReorder.targetIndex(
+            moving: card, to: location, in: shownIDs, frames: frameStore.frames)
+        guard let next = accounts.dragPreview(moving: card, to: target, after: preview),
+            next != preview
+        else { return }
+        withAnimation(Motion.disclosure(reduceMotion: reduceMotion)) { preview = next }
     }
 
     /// Moves the dragged card to the place that the preview shows: the one change to the
@@ -138,10 +148,10 @@ struct CardList: View {
     }
 }
 
-/// A drag in progress. It lives only in gesture state, so it ends with the gesture.
-private struct CardDrag: Equatable {
-    let card: CardID
-    let location: CGPoint
+/// Holds card frames outside SwiftUI `@State` so geometry updates during layout never trigger
+/// redundant `CardList` body invalidations; frames are read only while dragging.
+@MainActor private final class CardFrameStore {
+    var frames: [CardID: CGRect] = [:]
 }
 
 extension EnvironmentValues {

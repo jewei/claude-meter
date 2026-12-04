@@ -5,8 +5,8 @@ import MeterDomain
 /// ``HistoryLimits``.
 ///
 /// One scanner serves one provider for the life of the app. Between scans it keeps a
-/// discovery cursor, the inventory of found files, and one cursor per file, so an unchanged
-/// file costs one `open` and `fstat`, and a grown file costs only its new lines. A scan checks
+/// discovery cursor, the inventory of found files, and one cursor per file, so unchanged
+/// files cost a batched `lstat`, and a grown file costs only its new lines. A scan checks
 /// for cancellation between directory pages, inside a folder listing, and between files, and
 /// keeps the progress that it made before the cancellation.
 ///
@@ -21,15 +21,25 @@ import MeterDomain
 public actor HistoryScanner<Parser: HistoryFileParser> {
     private typealias Cursor = FileCursor<Parser>
 
+    private struct StepSummary {
+        let accounts: [AccountID]
+        let partialAccounts: Set<AccountID>
+        let work: HistoryScan<Parser>.Work
+        let isUnresolved: Bool
+        let keepSavedFiles: Bool
+    }
+
     private let match: HistoryFileMatch
     private let limits: HistoryLimits
     private let pool: BlockingIO
     private let listing: DirectoryListing.Function
     private let busyWait: BlockingIO.BusyWait
+    private let maxConcurrentReads: Int
     private let queue = ScanQueue()
-    /// Pool keys of this scanner's root checks and discovery pages. File reads use the path.
+    /// Pool keys of this scanner's root checks, discovery pages, and batched stat probes.
     private let rootsKey: String
     private let discoveryKey: String
+    private let probeKey: String
 
     /// The roots as configured for the saved state.
     private var configured: [HistoryRoot] = []
@@ -37,9 +47,11 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
     private var start: Date?
     private var inventory = HistoryInventory()
     private var cursors: [String: Cursor] = [:]
+    private var revision: UInt64 = 1
 
     public init(match: HistoryFileMatch, limits: HistoryLimits = HistoryLimits()) {
-        self.init(match: match, limits: limits, pool: .history)
+        let workers = min(4, max(1, ProcessInfo.processInfo.activeProcessorCount / 2))
+        self.init(match: match, limits: limits, pool: .history, maxConcurrentReads: workers)
     }
 
     /// Tests pass their own pool, so stuck test reads never reach the shared pools, and can
@@ -47,16 +59,19 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
     init(
         match: HistoryFileMatch, limits: HistoryLimits, pool: BlockingIO,
         listing: @escaping DirectoryListing.Function = DirectoryListing.standard,
-        busyWait: BlockingIO.BusyWait = HistoryLimits.busyWait
+        busyWait: BlockingIO.BusyWait = HistoryLimits.busyWait,
+        maxConcurrentReads: Int = 1
     ) {
         self.match = match
         self.limits = limits
         self.pool = pool
         self.listing = listing
         self.busyWait = busyWait
+        self.maxConcurrentReads = max(1, maxConcurrentReads)
         let id = UUID().uuidString
         rootsKey = "history-scanner/\(id)/roots"
         discoveryKey = "history-scanner/\(id)/discovery"
+        probeKey = "history-scanner/\(id)/probe"
     }
 
     /// Scans `roots` for files modified at or after `start`.
@@ -71,7 +86,8 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
     {
         try await queue.enter()
         do {
-            let result = try await scanInTurn(roots, since: start)
+            let summary = try await scanStep(roots, since: start, skipDiscovery: false)
+            let result = finish(summary)
             await queue.leave()
             return result
         } catch {
@@ -94,48 +110,101 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
         var completedSweep = false
         while true {
             let scanStarted = clock.now
-            let result = try await scan(roots, since: start)
+            try await queue.enter()
+            let summary: StepSummary
+            do {
+                summary = try await scanStep(roots, since: start, skipDiscovery: completedSweep)
+            } catch {
+                await queue.leave()
+                throw error
+            }
             let lastScan = scanStarted.duration(to: clock.now)
-            completedSweep = completedSweep || result.work.completedSweep
+            completedSweep = completedSweep || summary.work.completedSweep
             let canContinue =
-                result.work.readStoppedAtBudget
-                || (result.work.discoveryStoppedAtBudget && !completedSweep)
+                summary.work.readStoppedAtBudget
+                || (summary.work.discoveryStoppedAtBudget && !completedSweep)
             // A scan can take as long as the one before it, so start one only when it fits.
-            guard canContinue, started.duration(to: clock.now) + lastScan < limits.catchUpTime
-            else { return result }
+            let shouldContinue =
+                canContinue && started.duration(to: clock.now) + lastScan < limits.catchUpTime
+            if !shouldContinue {
+                var finalSummary = summary
+                if completedSweep && !finalSummary.work.completedSweep {
+                    var work = finalSummary.work
+                    work.completedSweep = true
+                    finalSummary = StepSummary(
+                        accounts: finalSummary.accounts,
+                        partialAccounts: finalSummary.partialAccounts, work: work,
+                        isUnresolved: finalSummary.isUnresolved,
+                        keepSavedFiles: finalSummary.keepSavedFiles)
+                }
+                let result = finish(finalSummary)
+                await queue.leave()
+                return result
+            }
+            await queue.leave()
             try Task.checkCancellation()
         }
     }
 
-    private func scanInTurn(
-        _ configured: [HistoryRoot], since start: Date
-    ) async throws -> HistoryScan<Parser> {
+    private func finish(_ summary: StepSummary) -> HistoryScan<Parser> {
+        let files =
+            if summary.isUnresolved {
+                summary.keepSavedFiles ? countedFiles() : []
+            } else {
+                countedFiles()
+            }
+        return HistoryScan(
+            accounts: summary.accounts, files: files, partialAccounts: summary.partialAccounts,
+            work: summary.work, revision: revision)
+    }
+
+    private func scanStep(
+        _ configured: [HistoryRoot], since start: Date, skipDiscovery: Bool
+    ) async throws -> StepSummary {
         guard let identities = try await resolve(configured) else {
-            return unresolved(configured, since: start)
+            let isSaved =
+                configured == self.configured && (self.start.map { start >= $0 } ?? false)
+            return StepSummary(
+                accounts: configured.map(\.account),
+                partialAccounts: Set(configured.map(\.account)),
+                work: HistoryScan<Parser>.Work(), isUnresolved: true, keepSavedFiles: isSaved)
         }
+        var resetState = false
         if identities != roots || !(self.start.map { start >= $0 } ?? false) {
             // An earlier start needs files that discovery skipped as too old.
             roots = identities
             inventory = HistoryInventory()
             cursors = [:]
+            revision &+= 1
+            resetState = true
         }
         // A later start only narrows the range, so every file keeps its cursor.
         self.start = start
         self.configured = configured
         var work = HistoryScan<Parser>.Work()
-        let discovery = try await discover(since: start, work: &work)
+        let partialDiscoveryRoots: Set<Int>
+        let exceededFileLimit: Bool
+        if skipDiscovery && !resetState {
+            work.completedSweep = true
+            partialDiscoveryRoots = inventory.failedRootsOfLastSweep(roots: roots.indices)
+            exceededFileLimit = false
+        } else {
+            let discovery = try await discover(since: start, work: &work)
+            partialDiscoveryRoots = inventory.undiscoveredRoots(discovery, roots: roots.indices)
+            exceededFileLimit = discovery.exceededFileLimit
+        }
         let unreadRoots = try await readFiles(work: &work)
 
-        var partialRoots = unreadRoots.union(
-            inventory.undiscoveredRoots(discovery, roots: roots.indices))
-        if discovery.exceededFileLimit || inventory.overflowed {
+        var partialRoots = unreadRoots.union(partialDiscoveryRoots)
+        if exceededFileLimit || inventory.overflowed {
             partialRoots.formUnion(roots.indices)
         }
         work.cachedFiles = cursors.count
         work.cachedRecords = cursors.values.reduce(0) { $0 + $1.parser.recordCount }
-        return HistoryScan(
-            accounts: roots.map(\.account), files: countedFiles(),
-            partialAccounts: Set(partialRoots.map { roots[$0].account }), work: work)
+        return StepSummary(
+            accounts: roots.map(\.account),
+            partialAccounts: Set(partialRoots.map { roots[$0].account }),
+            work: work, isUnresolved: false, keepSavedFiles: true)
     }
 
     /// The roots as they are on disk now, or nil when the check timed out, found the pool
@@ -149,15 +218,6 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
         }
     }
 
-    /// The result of a scan whose roots could not be checked: the files of the last scan when
-    /// it had the same roots and the same or an earlier start, and every account partial.
-    private func unresolved(_ configured: [HistoryRoot], since start: Date) -> HistoryScan<Parser> {
-        let isSaved = configured == self.configured && (self.start.map { start >= $0 } ?? false)
-        return HistoryScan(
-            accounts: configured.map(\.account), files: isSaved ? countedFiles() : [],
-            partialAccounts: Set(configured.map(\.account)), work: HistoryScan<Parser>.Work())
-    }
-
     /// Advances discovery within this scan's entry and file budgets, one blocking call per
     /// page. Returns the sweep as it was at the end, for the partial rules.
     private func discover(
@@ -165,6 +225,7 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
     ) async throws -> DiscoverySweep {
         var current = inventory.sweep ?? DiscoverySweep(roots: roots.map(\.path))
         inventory.sweep = current
+        let countBefore = inventory.files.count
         while !current.isComplete, work.directoryEntries < limits.directoryEntries,
             work.discoveredFiles < limits.files
         {
@@ -210,53 +271,241 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
         }
         if current.isComplete {
             let cursors = self.cursors
+            let oldCount = inventory.files.count
             inventory.complete(current, limit: limits.files) { cursors[$0] != nil }
             work.completedSweep = true
+            if inventory.files.count != oldCount { revision &+= 1 }
         } else if work.directoryEntries >= limits.directoryEntries
             || work.discoveredFiles >= limits.files
         {
             work.discoveryStoppedAtBudget = true
         }
-        cursors = cursors.filter { inventory.files[$0.key] != nil }
+        // Only prune cursors when a completed sweep or overflow could have removed entries.
+        if current.isComplete || inventory.overflowed || inventory.files.count != countBefore {
+            var removedAny = false
+            for key in cursors.keys where inventory.files[key] == nil {
+                cursors.removeValue(forKey: key)
+                removedAny = true
+            }
+            if removedAny { revision &+= 1 }
+        }
         return current
+    }
+
+    private struct ProbeItem: Sendable {
+        let path: String
+        let stamp: FileStamp
+        let offset: Int64
+    }
+
+    private enum ProbeOutcome: Sendable {
+        case unchanged
+        case changed
     }
 
     /// Reads the inventory, newest files first, so recent files get the byte budget first.
     /// Returns the roots of files that this scan could not count completely.
     private func readFiles(work: inout HistoryScan<Parser>.Work) async throws -> Set<Int> {
+        let ordered = DiscoveredFile.newestFirst(inventory.files)
         var unreadRoots = Set<Int>()
         var records = 0
         var isReadingStopped = false
-        for (path, file) in DiscoveredFile.newestFirst(inventory.files) {
+
+        // Fast-path batched `lstat` for files that already have a saved cursor and are not stuck,
+        // avoiding a per-file BlockingIO dispatch + timer + open/fstat/close on warm refreshes.
+        var unchangedPaths = Set<String>()
+        if !cursors.isEmpty && !pool.isStuck(probeKey) {
+            var toProbe: [ProbeItem] = []
+            toProbe.reserveCapacity(min(ordered.count, cursors.count))
+            for (path, _) in ordered {
+                if let cursor = cursors[path], !pool.isStuck(path) {
+                    toProbe.append(
+                        ProbeItem(path: path, stamp: cursor.stamp, offset: cursor.offset))
+                }
+            }
+            if toProbe.count >= 4 {
+                let batchSize = 256
+                var offset = 0
+                while offset < toProbe.count {
+                    try Task.checkCancellation()
+                    let end = min(offset + batchSize, toProbe.count)
+                    let slice = Array(toProbe[offset..<end])
+                    do {
+                        let unchanged: [String] = try await blocking(key: probeKey) {
+                            cancellation in
+                            var hits: [String] = []
+                            hits.reserveCapacity(slice.count)
+                            for (idx, item) in slice.enumerated() {
+                                if idx & 31 == 0, cancellation.isCancelled {
+                                    throw CancellationError()
+                                }
+                                if let stamp = FileStamp(lstatPath: item.path),
+                                    stamp == item.stamp, item.offset == stamp.size
+                                {
+                                    hits.append(item.path)
+                                }
+                            }
+                            return hits
+                        }
+                        unchangedPaths.formUnion(unchanged)
+                    } catch is TimeoutError, is BlockingIO.BusyError {
+                        // Fall back to individual reads so per-path stuck tracking takes over.
+                        break
+                    }
+                    offset = end
+                }
+            }
+        }
+
+        var index = 0
+        while index < ordered.count {
             try Task.checkCancellation()
+            let (path, file) = ordered[index]
             if records > limits.records {
                 // The record limit keeps the newest files. Older files are not read at all.
-                cursors[path] = nil
+                if cursors.removeValue(forKey: path) != nil { revision &+= 1 }
                 unreadRoots.insert(file.root)
+                index += 1
                 continue
             }
             if isReadingStopped {
                 unreadRoots.insert(file.root)
-            } else {
-                switch try await read(path, work: &work) {
-                case .read: break
-                case .notRead: unreadRoots.insert(file.root)
-                case .stopReading:
-                    unreadRoots.insert(file.root)
-                    isReadingStopped = true
+                if let cursor = cursors[path] {
+                    records += cursor.parser.recordCount
+                    if records > limits.records {
+                        cursors[path] = nil
+                        revision &+= 1
+                    }
                 }
+                index += 1
+                continue
+            }
+            if unchangedPaths.contains(path), let cursor = cursors[path] {
+                work.cacheHits += 1
+                records += cursor.parser.recordCount
+                if records > limits.records {
+                    cursors[path] = nil
+                    revision &+= 1
+                    unreadRoots.insert(file.root)
+                }
+                index += 1
+                continue
+            }
+
+            // If concurrency > 1 and enough byte budget remains for multiple full file allowances,
+            // read a small batch of changed/new files concurrently and commit in newest-first order.
+            if maxConcurrentReads > 1 {
+                let remainingBudget = limits.scanBytes - work.bytesRead
+                let maxBatch = min(
+                    maxConcurrentReads,
+                    remainingBudget / max(1, limits.fileBytes + HistoryLimits.reserveBytes))
+                if maxBatch >= 2 {
+                    var batchIndices: [Int] = []
+                    batchIndices.reserveCapacity(maxBatch)
+                    var probe = index
+                    while probe < ordered.count && batchIndices.count < maxBatch {
+                        let candidatePath = ordered[probe].key
+                        if unchangedPaths.contains(candidatePath) || pool.isStuck(candidatePath) {
+                            break
+                        }
+                        batchIndices.append(probe)
+                        probe += 1
+                    }
+                    if batchIndices.count >= 2 {
+                        let perFileBudget = limits.fileBytes + HistoryLimits.reserveBytes
+                        let batchResults = try await readBatch(
+                            batchIndices.map { ordered[$0].key }, availableEach: perFileBudget)
+                        for (offsetInBatch, i) in batchIndices.enumerated() {
+                            let (bPath, bFile) = ordered[i]
+                            if records > limits.records {
+                                if cursors.removeValue(forKey: bPath) != nil { revision &+= 1 }
+                                unreadRoots.insert(bFile.root)
+                                continue
+                            }
+                            if isReadingStopped {
+                                unreadRoots.insert(bFile.root)
+                            } else {
+                                let res = apply(
+                                    batchResults[offsetInBatch], for: bPath, work: &work)
+                                switch res {
+                                case .read: break
+                                case .notRead: unreadRoots.insert(bFile.root)
+                                case .stopReading:
+                                    unreadRoots.insert(bFile.root)
+                                    isReadingStopped = true
+                                }
+                            }
+                            guard let cursor = cursors[bPath] else {
+                                unreadRoots.insert(bFile.root)
+                                continue
+                            }
+                            records += cursor.parser.recordCount
+                            if records > limits.records {
+                                cursors[bPath] = nil
+                                revision &+= 1
+                                unreadRoots.insert(bFile.root)
+                            }
+                        }
+                        index += batchIndices.count
+                        continue
+                    }
+                }
+            }
+
+            switch try await read(path, work: &work) {
+            case .read: break
+            case .notRead: unreadRoots.insert(file.root)
+            case .stopReading:
+                unreadRoots.insert(file.root)
+                isReadingStopped = true
             }
             guard let cursor = cursors[path] else {
                 unreadRoots.insert(file.root)
+                index += 1
                 continue
             }
             records += cursor.parser.recordCount
             if records > limits.records {
                 cursors[path] = nil
+                revision &+= 1
                 unreadRoots.insert(file.root)
             }
+            index += 1
         }
         return unreadRoots
+    }
+
+    private enum BatchOutcome: Sendable {
+        case progress(Cursor.Progress)
+        case stopped
+    }
+
+    private func readBatch(
+        _ paths: [String], availableEach: Int
+    ) async throws -> [BatchOutcome] {
+        let snapshots = paths.map { ($0, cursors[$0]) }
+        let limits = self.limits
+        return try await withThrowingTaskGroup(of: (Int, BatchOutcome).self) { group in
+            for (idx, (path, previous)) in snapshots.enumerated() {
+                group.addTask {
+                    do {
+                        let progress = try await self.blocking(key: path) { cancellation in
+                            try Cursor.read(
+                                path, after: previous, available: availableEach, limits: limits,
+                                cancellation: cancellation)
+                        }
+                        return (idx, .progress(progress))
+                    } catch is TimeoutError, is BlockingIO.BusyError {
+                        return (idx, .stopped)
+                    }
+                }
+            }
+            var ordered = Array(repeating: BatchOutcome.stopped, count: paths.count)
+            for try await (idx, outcome) in group {
+                ordered[idx] = outcome
+            }
+            return ordered
+        }
     }
 
     private enum ReadResult {
@@ -276,17 +525,25 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
         if pool.isStuck(path) { return .notRead }
         let (previous, limits) = (cursors[path], self.limits)
         let available = limits.scanBytes - work.bytesRead
-        let progress: Cursor.Progress
+        let outcome: BatchOutcome
         do {
-            progress = try await blocking(key: path) { cancellation in
+            let progress = try await blocking(key: path) { cancellation in
                 try Cursor.read(
                     path, after: previous, available: available, limits: limits,
                     cancellation: cancellation)
             }
+            outcome = .progress(progress)
         } catch is TimeoutError, is BlockingIO.BusyError {
             // A stuck disk would hold one more thread per file. Stop reading for this scan.
-            return .stopReading
+            outcome = .stopped
         }
+        return apply(outcome, for: path, work: &work)
+    }
+
+    private func apply(
+        _ outcome: BatchOutcome, for path: String, work: inout HistoryScan<Parser>.Work
+    ) -> ReadResult {
+        guard case .progress(let progress) = outcome else { return .stopReading }
         work.bytesRead += progress.bytesRead
         work.parsedLines += progress.parsedLines
         if progress.reachedAllowance { work.readStoppedAtBudget = true }
@@ -296,6 +553,7 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
             return .read
         case .read(let cursor):
             cursors[path] = cursor
+            revision &+= 1
             return .read
         case .failed(.budget):
             // Keep the previous cursor: its records are still valid, and it resumes later.
@@ -305,7 +563,7 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
             // Keep the previous cursor, as for the budget.
             return .notRead
         case .failed:
-            cursors[path] = nil
+            if cursors.removeValue(forKey: path) != nil { revision &+= 1 }
             return .notRead
         }
     }
@@ -325,6 +583,7 @@ public actor HistoryScanner<Parser: HistoryFileParser> {
             cursors[path].map { (path, file.root, $0) }
         }.sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 < $1.1 }
         var seen = Set<FileStamp.FileID>()
+        seen.reserveCapacity(ordered.count)
         return ordered.compactMap { path, root, cursor in
             guard seen.insert(cursor.stamp.fileID).inserted else { return nil }
             return HistoryScan.File(

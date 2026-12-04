@@ -13,6 +13,10 @@ public enum HistoryJSON {
         /// The count, or nil when the value is present but invalid.
         public let value: Int64?
 
+        public init(value: Int64?) {
+            self.value = value
+        }
+
         /// The count of an optional field: zero when the field is missing or null, and nil when
         /// it is present but invalid.
         public static func orZero(_ field: Count?) -> Int64? {
@@ -44,6 +48,10 @@ public enum HistoryJSON {
         /// The text, or nil when the value is present but not a usable identifier.
         public let value: String?
 
+        public init(value: String?) {
+            self.value = value
+        }
+
         public init(from decoder: any Decoder) {
             let text = try? decoder.singleValueContainer().decode(String.self)
             if let text, !text.isEmpty, text.utf8.count <= Self.maxBytes {
@@ -59,6 +67,10 @@ public enum HistoryJSON {
     public struct Timestamp: Decodable, Hashable, Sendable {
         /// The date, or nil when the value is present but not a date inside ``DateBounds``.
         public let date: Date?
+
+        public init(date: Date?) {
+            self.date = date
+        }
 
         public init(from decoder: any Decoder) {
             guard let container = try? decoder.singleValueContainer() else {
@@ -79,6 +91,10 @@ public enum HistoryJSON {
     public struct Number: Decodable, Hashable, Sendable {
         /// The number, or nil when the value is present but not a number.
         public let value: Double?
+
+        public init(value: Double?) {
+            self.value = value
+        }
 
         public init(from decoder: any Decoder) {
             guard let container = try? decoder.singleValueContainer() else {

@@ -90,7 +90,7 @@ import SwiftUI
         NSAttributedString(string: String(character), attributes: [.font: font]).size().width
     }
 
-    /// Registers the bundled TTFs. The app calls it at launch; later calls do nothing.
+    /// Registers the bundled TTFs. Called lazily on first font lookup; later calls do nothing.
     static func registerBundledFonts() {
         _ = availableFaces
     }

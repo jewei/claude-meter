@@ -87,7 +87,16 @@ public final class AlertCenter {
 
     /// Applies a change of the alert switches or the thresholds.
     func settingsDidChange(from old: Settings, to new: Settings) {
-        state.forgetDroppedAccounts(new)
+        if old.claude.isEnabled != new.claude.isEnabled
+            || old.claude.connection != new.claude.connection
+            || old.claude.disabledAccounts != new.claude.disabledAccounts
+            || old.codex.isEnabled != new.codex.isEnabled
+            || old.cursor.isEnabled != new.cursor.isEnabled
+            || old.grok.isEnabled != new.grok.isEnabled
+            || old.antigravity.isEnabled != new.antigravity.isEnabled
+        {
+            state.forgetDroppedAccounts(new)
+        }
         let before = old.alerts.enabledKinds
         let after = new.alerts.enabledKinds
         for kind in after.subtracting(before) {

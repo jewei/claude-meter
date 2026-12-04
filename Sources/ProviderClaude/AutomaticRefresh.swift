@@ -65,20 +65,32 @@ struct AutomaticRefresh: Sendable {
         self.sleepUntil = sleepUntil
     }
 
-    func fetch(_ configuration: ClaudeConfiguration, previous: ProviderUsage?) async throws
-        -> Result
-    {
+    func fetch(
+        _ configuration: ClaudeConfiguration, previous: ProviderUsage?,
+        onReconciled: (@Sendable (ProviderUsage?) async -> Void)? = nil
+    ) async throws -> Result {
         // Each attempted account records this time, so the due check of the next refresh
         // compares the starts of two refreshes, not the end of a slow request.
         let startedAt = now()
         let deadline = uptime() + limits.refresh
         let plan = try await plan(configuration)
+        var prefetchedLogins: [AccountID: LoginRead] = [:]
+        let effectivePrevious: ProviderUsage?
+        if let previous, let onReconciled {
+            let (reconciled, reads) = await reconcileWithPlan(plan, previous: previous)
+            prefetchedLogins = reads
+            effectivePrevious = reconciled
+            if reconciled != previous { await onReconciled(reconciled) }
+            try Task.checkCancellation()
+        } else {
+            effectivePrevious = previous
+        }
         if let until = api.gate.blockedUntil(now: now()) {
             throw ProviderError(AccountFailure.rateLimited(until: until).issue(for: .activeLogin))
         }
         // While the Keychain cannot say which login is active, the account of that login has
         // no slot. Its reading stays, marked stale.
-        let carried = (previous?.accounts ?? []).filter { account in
+        let carried = (effectivePrevious?.accounts ?? []).filter { account in
             !plan.slots.contains { $0.id == account.id } && plan.mayHoldActiveLogin(account.id)
         }.map { account in
             AccountFailure.credentialsUnavailable.account(
@@ -103,8 +115,12 @@ struct AutomaticRefresh: Sendable {
         var fetched: [AccountID: AccountUsage] = [:]
         var identities: [AccountID: LocalIdentity] = [:]
         var stop: AccountFailure?
+        // A login read during reconcile is reused only until a request goes out. A request can
+        // take seconds, and Claude Code may renew a token meanwhile, so later accounts read
+        // their login again just before their own request.
+        var hasRequested = false
         for slot in plan.requestOrder {
-            let prior = previous?.account(slot.id)
+            let prior = effectivePrevious?.account(slot.id)
             if let issue = slot.issue {
                 fetched[slot.id] = .unavailable(id: slot.id, name: slot.name, issue: issue)
                 continue
@@ -120,7 +136,10 @@ struct AutomaticRefresh: Sendable {
             }
             try Task.checkCancellation()
             let outcome = try await fetchAccount(
-                slot, prior: prior, isActive: isActive, limit: min(limits.account, remaining))
+                slot, prior: prior, isActive: isActive, limit: min(limits.account, remaining),
+                existingServices: plan.existingServices,
+                prefetchedLogin: hasRequested ? nil : prefetchedLogins[slot.id])
+            hasRequested = hasRequested || outcome.isRequested
             var usage = outcome.usage
             // Only a request counts as an attempt: an account whose credential could not be
             // used is read again at the next refresh, so a fix by the user shows at once. So is
@@ -130,12 +149,44 @@ struct AutomaticRefresh: Sendable {
             identities[slot.id] = outcome.identity
             if case .rateLimited = outcome.failure { stop = outcome.failure }
         }
-        for slot in plan.slots where identities[slot.id] == nil && slot.issue == nil {
+        let missingIdentitySlots = plan.slots.filter { identities[$0.id] == nil && $0.issue == nil }
+        if !missingIdentitySlots.isEmpty {
             let remaining = deadline - uptime()
-            guard remaining > .zero else { break }
-            let read = try await logins.identity(
-                slot.identityFile, timeout: min(limits.localRead, remaining))
-            if case .found(let identity) = read { identities[slot.id] = identity }
+            if remaining > .zero {
+                let timeout = min(limits.localRead, remaining)
+                let logins = self.logins
+                // Reuse any identity already parsed during reconcile before reading from disk.
+                var toRead: [LoginSlot] = []
+                for slot in missingIdentitySlots {
+                    if case .signedIn(_, _, let id?) = prefetchedLogins[slot.id] {
+                        identities[slot.id] = id
+                    } else {
+                        toRead.append(slot)
+                    }
+                }
+                if !toRead.isEmpty {
+                    let readIdentities = try await withThrowingTaskGroup(
+                        of: (AccountID, LocalIdentity?).self
+                    ) { group in
+                        for slot in toRead {
+                            group.addTask {
+                                let read = try await logins.identity(
+                                    slot.identityFile, timeout: timeout)
+                                if case .found(let identity) = read {
+                                    return (slot.id, identity)
+                                }
+                                return (slot.id, nil)
+                            }
+                        }
+                        var found: [AccountID: LocalIdentity] = [:]
+                        for try await (id, identity) in group {
+                            if let identity { found[id] = identity }
+                        }
+                        return found
+                    }
+                    identities.merge(readIdentities) { current, _ in current }
+                }
+            }
         }
 
         let shared = Self.sharedLogins(identities)
@@ -144,7 +195,7 @@ struct AutomaticRefresh: Sendable {
             stop?.issue(for: .activeLogin) ?? UsageIssue("Claude usage is unavailable.")
         let accounts = plan.slots.map { slot in
             var account =
-                fetched[slot.id] ?? previous?.account(slot.id)
+                fetched[slot.id] ?? effectivePrevious?.account(slot.id)
                 ?? .unavailable(id: slot.id, name: slot.name, issue: skipped)
             account.name = slot.name
             account.sharesLogin = shared.contains(slot.id)
@@ -161,14 +212,41 @@ struct AutomaticRefresh: Sendable {
         -> ProviderUsage?
     {
         guard let plan = try? await plan(configuration) else { return previous }
+        return await reconcileWithPlan(plan, previous: previous).usage
+    }
+
+    private func reconcileWithPlan(
+        _ plan: Plan, previous: ProviderUsage
+    ) async -> (usage: ProviderUsage?, reads: [AccountID: LoginRead]) {
+        let slotsByID = Dictionary(uniqueKeysWithValues: plan.slots.map { ($0.id, $0) })
+        let toRead = previous.accounts.compactMap { account -> LoginSlot? in
+            guard account.hasObservation, let slot = slotsByID[account.id], slot.issue == nil
+            else { return nil }
+            return slot
+        }
+        let logins = self.logins
+        let existingServices = plan.existingServices
+        let reads: [AccountID: LoginRead] = await withTaskGroup(of: (AccountID, LoginRead?).self) {
+            group in
+            for slot in toRead {
+                group.addTask {
+                    (slot.id, try? await logins.read(slot, existingServices: existingServices))
+                }
+            }
+            var map: [AccountID: LoginRead] = Dictionary(minimumCapacity: toRead.count)
+            for await (id, read) in group {
+                if let read { map[id] = read }
+            }
+            return map
+        }
         var kept: [AccountUsage] = []
         for account in previous.accounts {
-            guard let slot = plan.slots.first(where: { $0.id == account.id }) else {
+            guard let slot = slotsByID[account.id] else {
                 if plan.mayHoldActiveLogin(account.id) { kept.append(account) }
                 continue
             }
             if account.hasObservation, slot.issue == nil {
-                let status = (try? await logins.read(slot))?.status ?? .unknown
+                let status = reads[account.id]?.status ?? .unknown
                 guard account.belongs(to: status) else {
                     log.notice("Claude login changed for \(account.id); dropped its reading")
                     continue
@@ -176,7 +254,7 @@ struct AutomaticRefresh: Sendable {
             }
             kept.append(account)
         }
-        return kept.isEmpty ? nil : ProviderUsage(provider: .claude, accounts: kept)
+        return (kept.isEmpty ? nil : ProviderUsage(provider: .claude, accounts: kept), reads)
     }
 
     /// Accounts whose `.claude.json` names the same Claude account in the same organization

@@ -54,6 +54,27 @@ public enum LocalFile {
         try readAll(descriptor, from: offset, maxBytes: count)
     }
 
+    /// Reads up to `buffer.count` bytes from `[offset, offset + buffer.count)` directly into
+    /// caller-owned storage without allocating. Returns the number of bytes read (0 at EOF).
+    public static func readInto(
+        _ descriptor: Int32, from offset: Int64, buffer: UnsafeMutableRawBufferPointer
+    ) throws(ReadError) -> Int {
+        guard let base = buffer.baseAddress, !buffer.isEmpty else { return 0 }
+        var total = 0
+        var position = offset
+        while total < buffer.count {
+            let count = pread(descriptor, base + total, buffer.count - total, position)
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw .unreadable(errno: errno)
+            }
+            if count == 0 { break }
+            total += count
+            position += Int64(count)
+        }
+        return total
+    }
+
     private static func readAll(
         _ descriptor: Int32, from offset: Int64, maxBytes: Int
     ) throws(ReadError) -> Data {
@@ -61,18 +82,17 @@ public enum LocalFile {
         let chunkSize = min(64 * 1024, maxBytes)
         var data = Data(capacity: chunkSize)
         var position = offset
-        var buffer = [UInt8](repeating: 0, count: chunkSize)
+        let raw = UnsafeMutableRawBufferPointer.allocate(byteCount: chunkSize, alignment: 1)
+        defer { raw.deallocate() }
         while data.count < maxBytes {
             let wanted = min(chunkSize, maxBytes - data.count)
-            let count = buffer.withUnsafeMutableBytes {
-                pread(descriptor, $0.baseAddress, wanted, position)
-            }
+            let count = pread(descriptor, raw.baseAddress, wanted, position)
             if count < 0 {
                 if errno == EINTR { continue }
                 throw .unreadable(errno: errno)
             }
             if count == 0 { break }
-            data.append(buffer, count: count)
+            data.append(contentsOf: UnsafeRawBufferPointer(rebasing: raw[..<count]))
             position += Int64(count)
         }
         return data

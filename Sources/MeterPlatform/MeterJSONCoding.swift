@@ -31,10 +31,15 @@ extension JSONDecoder {
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            if let date = try? Date(text, strategy: MeterDateFormat.withMilliseconds) {
+            if let date = DateParsing.iso8601(text) { return date }
+            let primary = text.contains(".")
+            if primary, let date = try? Date(text, strategy: MeterDateFormat.withMilliseconds) {
                 return date
             }
             if let date = try? Date(text, strategy: .iso8601) { return date }
+            if !primary, let date = try? Date(text, strategy: MeterDateFormat.withMilliseconds) {
+                return date
+            }
             throw DecodingError.dataCorruptedError(
                 in: container, debugDescription: "Expected an ISO-8601 date.")
         }

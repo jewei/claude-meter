@@ -3,11 +3,14 @@ import SwiftUI
 
 /// The popover: a fixed header over a body that scrolls when it is taller than the cap.
 ///
-/// The view builds ``PopoverModel`` for the current second. While the panel is on screen a
-/// clock renders it every second, so countdowns and "2m ago" tick; while it is hidden the
-/// clock stops. It reports the header and content heights so the panel can size itself.
+/// The view builds ``PopoverModel`` on a coarse ``PopoverClock`` while on screen so minute-
+/// resolution countdowns and pace marks stay current without rebuilding the whole tree every
+/// second; the header's relative age label ticks on its own ``AgeClock``. While the panel is
+/// hidden both clocks stop. It reports the header and content heights so the panel can size itself.
 struct PopoverView: View {
     static let cornerRadius: CGFloat = 22
+    /// Cadence for body countdowns and pace marks while visible.
+    static let bodyClockInterval: TimeInterval = 15
 
     let model: AppModel
     let presentation: PopoverPresentation
@@ -19,7 +22,8 @@ struct PopoverView: View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         Group {
             if presentation.isVisible {
-                TimelineView(SecondClock(isPaused: false)) { timeline in
+                TimelineView(PopoverClock(interval: Self.bodyClockInterval, isPaused: false)) {
+                    timeline in
                     let popover = model.popoverModel(at: timeline.date)
                     VStack(spacing: 0) {
                         PopoverHeader(popover: popover, model: model, actions: actions)

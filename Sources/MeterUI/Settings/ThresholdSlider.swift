@@ -37,7 +37,8 @@ struct ThresholdSlider: View {
                 DragGesture(minimumDistance: 0).onChanged { drag in
                     let share = Double(min(1, max(0, (drag.location.x - thumb / 2) / span)))
                     let raw = range.lowerBound + share * (range.upperBound - range.lowerBound)
-                    value = Self.snapped(raw, in: range, step: step)
+                    let next = Self.snapped(raw, in: range, step: step)
+                    if next != value { value = next }
                 })
         }
         .frame(height: thumb)

@@ -118,22 +118,43 @@ public struct AccountUsage: Codable, Hashable, Sendable, Identifiable {
     /// The most constrained binding window of `kind`. On equal usage the later reset wins,
     /// because that limit blocks work for longer. An unknown reset counts as the latest.
     public func bindingWindow(_ kind: QuotaWindow.Kind) -> QuotaWindow? {
-        windows.filter { $0.kind == kind && $0.isBinding }.max { lhs, rhs in
-            if lhs.pressure != rhs.pressure { return lhs.pressure < rhs.pressure }
-            guard let lhsReset = lhs.resetsAt else { return false }
-            guard let rhsReset = rhs.resetsAt else { return true }
-            return lhsReset < rhsReset
+        var best: QuotaWindow?
+        for window in windows where window.kind == kind && window.isBinding {
+            guard let current = best else {
+                best = window
+                continue
+            }
+            if window.pressure != current.pressure {
+                if window.pressure > current.pressure { best = window }
+            } else if let currentReset = current.resetsAt {
+                if let candidateReset = window.resetsAt {
+                    if candidateReset > currentReset { best = window }
+                } else {
+                    best = window
+                }
+            }
         }
+        return best
     }
 
     /// The highest severity across binding windows.
     public func severity(_ thresholds: Thresholds) -> Severity {
-        windows.filter(\.isBinding).map { $0.severity(thresholds) }.max() ?? .unknown
+        var highest = Severity.unknown
+        for window in windows where window.isBinding {
+            let s = window.severity(thresholds)
+            if s > highest { highest = s }
+        }
+        return highest
     }
 
     /// Selection rank: the highest pressure of any binding window, -1 when all are unknown.
     public var pressure: Double {
-        windows.filter(\.isBinding).map(\.pressure).max() ?? -1
+        var highest = -1.0
+        for window in windows where window.isBinding {
+            let p = window.pressure
+            if p > highest { highest = p }
+        }
+        return highest
     }
 
     public func balance(_ kind: Balance.Kind) -> Balance? {

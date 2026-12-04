@@ -78,9 +78,7 @@ struct CursorCredentialStore: Sendable {
             if values[Self.accessTokenKey] != nil { return .signedIn }
             if let failure = Self.failure(for: state) { return .unknown(failure.issue.message) }
             do throws(KeychainError) {
-                let items = try keychain.items(
-                    servicePrefix: Self.accessTokenService, account: nil)
-                let exists = items.contains { $0.service == Self.accessTokenService }
+                let exists = try keychain.hasItem(service: Self.accessTokenService, account: nil)
                 return exists ? .signedIn : .signedOut
             } catch {
                 return .unknown(Self.failure(for: error).issue.message)
@@ -108,13 +106,11 @@ struct CursorCredentialStore: Sendable {
     private static func databaseValues(
         _ database: URL, cancellation: BlockingIO.Cancellation
     ) -> ([String: String], DatabaseState) {
-        // SQLite opens the sidecars of the link's target, so the sidecar check must see the
-        // target too. Otherwise a FIFO next to the target blocks the open.
-        let target = database.resolvingSymlinksInPath()
+        // `SQLiteReader.rows` resolves symlinks with `realpath` before checking sidecars.
         let rows: [[Data?]]
         do {
             rows = try SQLiteReader.rows(
-                in: target, query: query, bindings: keys, cancellation: cancellation)
+                in: database, query: query, bindings: keys, cancellation: cancellation)
         } catch .notFound {
             return ([:], .missing)
         } catch .busy {

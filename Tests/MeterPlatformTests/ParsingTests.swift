@@ -195,3 +195,62 @@ import Testing
         #expect(store.value([String: Int].self, forKey: "bad") == nil)
     }
 }
+
+@Suite struct JSONLineScannerTests {
+    @Test func extractsStringsCountsNumbersTimestampsAndSkipsNestedValues() {
+        let line =
+            #"{"skip":[1,{"x":"a\"b\u0020\ud83d\ude00"},true,null,-3.5e+2],"name":"hi\n\t\\","count":42.0,"floatCount":1.5,"num":12.5,"ts":"2026-10-04T12:00:00Z"}"#
+        var name: HistoryJSON.Text?
+        var count: HistoryJSON.Count?
+        var floatCount: HistoryJSON.Count?
+        var number: HistoryJSON.Number?
+        var timestamp: HistoryJSON.Timestamp?
+        var copy = line
+        let ok = copy.withUTF8 { bytes in
+            var scanner = JSONLineScanner(bytes)
+            return scanner.parseRootObject { key, scanner in
+                if key.equals("name", in: scanner) {
+                    return scanner.readLenientText(&name)
+                }
+                if key.equals("count", in: scanner) {
+                    return scanner.readLenientCount(&count)
+                }
+                if key.equals("floatCount", in: scanner) {
+                    return scanner.readLenientCount(&floatCount)
+                }
+                if key.equals("num", in: scanner) {
+                    return scanner.readLenientNumber(&number)
+                }
+                if key.equals("ts", in: scanner) {
+                    return scanner.readLenientTimestamp(&timestamp)
+                }
+                return scanner.skipValue()
+            }
+        }
+        #expect(ok)
+        #expect(name?.value == "hi\n\t\\")
+        #expect(count?.value == 42)
+        #expect(floatCount?.value == nil)
+        #expect(number?.value == 12.5)
+        #expect(timestamp?.date == .reference())
+    }
+
+    @Test func rejectsMalformedJSONAndTrailingGarbage() {
+        for bad in [
+            #"{"a":1} trailing"#,
+            #"{"a":01}"#,
+            #"{"a":1,}"#,
+            #"{"a":"unterminated}"#,
+            #"{"a":"\uD83D"}"#,
+            #"[1,2,3]"#,
+            "",
+        ] {
+            var copy = bad
+            let ok = copy.withUTF8 { bytes in
+                var scanner = JSONLineScanner(bytes)
+                return scanner.parseRootObject { _, scanner in scanner.skipValue() }
+            }
+            #expect(!ok, "\(bad)")
+        }
+    }
+}

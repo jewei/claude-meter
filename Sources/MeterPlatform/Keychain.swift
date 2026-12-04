@@ -44,8 +44,16 @@ public protocol Keychain: Sendable {
     ) throws(KeychainError) -> Data?
     /// Attributes of every item whose service starts with `servicePrefix`. Reads no secrets.
     func items(servicePrefix: String, account: String?) throws(KeychainError) -> [KeychainItem]
+    /// Whether an item with the exact `service` (and optional `account`) exists. Reads no secrets.
+    func hasItem(service: String, account: String?) throws(KeychainError) -> Bool
     /// Creates or replaces an item that this app owns.
     func setPassword(_ password: Data, service: String, account: String) throws(KeychainError)
     /// Deletes an item that this app owns. Deleting a missing item succeeds.
     func deletePassword(service: String, account: String) throws(KeychainError)
+}
+
+extension Keychain {
+    public func hasItem(service: String, account: String?) throws(KeychainError) -> Bool {
+        try items(servicePrefix: service, account: account).contains { $0.service == service }
+    }
 }

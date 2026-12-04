@@ -53,6 +53,24 @@ public struct TokenRecord: Hashable, Sendable {
 
     /// The sum of non-negative counts, or nil when a count is missing or negative, or the sum
     /// does not fit in `Int64`.
+    @inlinable
+    public static func sum(_ first: Int64?, _ second: Int64?) -> Int64? {
+        guard let first, first >= 0, let second, second >= 0 else { return nil }
+        let (total, overflow) = first.addingReportingOverflow(second)
+        return overflow ? nil : total
+    }
+
+    /// The sum of four non-negative counts, without allocating an intermediate array.
+    @inlinable
+    public static func sum(
+        _ first: Int64?, _ second: Int64?, _ third: Int64?, _ fourth: Int64?
+    ) -> Int64? {
+        guard let a = sum(first, second), let b = sum(third, fourth) else { return nil }
+        return sum(a, b)
+    }
+
+    /// The sum of non-negative counts, or nil when a count is missing or negative, or the sum
+    /// does not fit in `Int64`.
     public static func sum(_ counts: [Int64?]) -> Int64? {
         var total: Int64 = 0
         for count in counts {

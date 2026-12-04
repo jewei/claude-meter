@@ -172,8 +172,10 @@ inactive (`allowsToolTipsWhenApplicationIsInactive`).
   process, so such a click can reach the global monitor), and a toggle within 0.35 s of an
   automatic close does nothing. Keys that nothing handles do not beep. Opening calls
   `popoverDidOpen()`, which refreshes due readings.
-- While visible, `SecondClock` renders the content every whole second. While hidden the clock
-  stops, spinners are static, and a store change renders for the current time.
+- While visible, `PopoverClock` updates the popover body every 15 seconds for minute-resolution
+  countdowns and pace marks, and `AgeClock` updates only the header's relative update age at the
+  exact moments its text changes. While hidden both clocks stop, spinners are static, and store
+  changes do not render offscreen views.
 
 ```text
 ┌──────────────────────────────────────────────┐
@@ -202,7 +204,8 @@ padding 14×13. VoiceOver reads it as one element: "title. subtitle".
 `CardList` renders `AccountsModel.cards`. When more than one card can own the menu bar, an
 `info.circle` icon after "ACCOUNTS" shows `AccountsModel.dragHint` as its tooltip and its
 VoiceOver label. A local `DragGesture` (minimum 8 pt, named
-coordinate space) tracks the pointer in `@GestureState`, so it resets on end and cancel.
+coordinate space) keeps only the dragged card's identity in `@GestureState`, so it resets on end
+and cancel without invalidating the list on every pointer move.
 `CardReorder.targetIndex` (pure) gives the card a new place only after the pointer crosses
 a neighbor's midpoint; a pointer above or below the list counts as its first or last place.
 During the drag the list shows a preview from view state only
@@ -283,11 +286,12 @@ dark appearance at each screen scale, and its drawing handler picks the one that
 menu bar that draws it (no cache, so each menu bar gets its own appearance). Each layer is
 the label with 5 pt on each side, a whole number of points wide, and as tall as the status
 bar. While the loading arrow turns, a frame clock draws the image again at most 30 times a
-second. The button's accessibility label is `MenuBarModel.accessibilityLabel`. The label
+second by rotating its cached base template bitmap. The button's accessibility label is
+`MenuBarModel.accessibilityLabel`. The label
 renders again on every change to what the model reads (Observation, tracked in the render itself) and on a 30 s clock (5 s
 tolerance, common run-loop modes, stopped while the display sleeps), so resets and staleness
 show without a refresh. A render whose model equals the shown one does not touch the
-button. The button centers the image and does not scale it, so it stays centered when the
+button, and a change that only updates `accessibilityLabel` does not redraw bitmaps. The button centers the image and does not scale it, so it stays centered when the
 menu bar changes height.
 
 | `MenuBarModel.icon` | Drawing |

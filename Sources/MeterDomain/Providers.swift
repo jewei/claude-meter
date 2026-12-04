@@ -19,11 +19,35 @@ public protocol UsageProvider: Sendable {
     /// or becomes unavailable. Throws ``ProviderError`` when the provider as a whole failed.
     /// Each provider bounds its own work in time; the app adds only a safety deadline.
     func fetch(previous: ProviderUsage?) async throws -> ProviderUsage
+
+    /// Single-pass reconcile and fetch so a refresh reads local credentials/config once,
+    /// publishes any changed reconciled value via `onReconciled` before network I/O begins,
+    /// and reuses the local snapshot for the fetch.
+    func fetch(
+        previous: ProviderUsage?,
+        onReconciled: @escaping @Sendable (ProviderUsage?) async -> Void
+    ) async throws -> ProviderUsage
 }
 
 extension UsageProvider {
     public func reconcile(_ previous: ProviderUsage?) async -> ProviderUsage? {
         previous
+    }
+
+    public func fetch(
+        previous: ProviderUsage?,
+        onReconciled: @escaping @Sendable (ProviderUsage?) async -> Void
+    ) async throws -> ProviderUsage {
+        let reconciled: ProviderUsage?
+        if let previous {
+            reconciled = await reconcile(previous)
+            try Task.checkCancellation()
+            if reconciled != previous { await onReconciled(reconciled) }
+        } else {
+            reconciled = nil
+        }
+        try Task.checkCancellation()
+        return try await fetch(previous: reconciled)
     }
 }
 
@@ -43,10 +67,33 @@ public protocol TokenHistoryProvider: Sendable {
     /// Reads token history for today and the previous six local days. `previous` is the
     /// history that the app holds now, after ``reconcile(_:)``.
     func history(now: Date, previous: ProviderTokenHistory?) async throws -> ProviderTokenHistory
+
+    /// Single-pass reconcile and history read so local credentials are read once before
+    /// publishing any reconciled change via `onReconciled` and running the export/scan.
+    func history(
+        now: Date, previous: ProviderTokenHistory?,
+        onReconciled: @escaping @Sendable (ProviderTokenHistory?) async -> Void
+    ) async throws -> ProviderTokenHistory
 }
 
 extension TokenHistoryProvider {
     public func reconcile(_ previous: ProviderTokenHistory?) async -> ProviderTokenHistory? {
         previous
+    }
+
+    public func history(
+        now: Date, previous: ProviderTokenHistory?,
+        onReconciled: @escaping @Sendable (ProviderTokenHistory?) async -> Void
+    ) async throws -> ProviderTokenHistory {
+        let reconciled: ProviderTokenHistory?
+        if let previous {
+            reconciled = await reconcile(previous)
+            try Task.checkCancellation()
+            if reconciled != previous { await onReconciled(reconciled) }
+        } else {
+            reconciled = nil
+        }
+        try Task.checkCancellation()
+        return try await history(now: now, previous: reconciled)
     }
 }

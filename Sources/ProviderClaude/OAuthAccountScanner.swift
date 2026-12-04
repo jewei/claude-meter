@@ -36,6 +36,12 @@ struct OAuthAccountScanner {
     var isFinished: Bool { object != nil || isComplete || isMalformed }
 
     mutating func feed(_ bytes: Data) {
+        bytes.withUnsafeBytes { raw in
+            feed(raw.bindMemory(to: UInt8.self))
+        }
+    }
+
+    mutating func feed(_ bytes: UnsafeBufferPointer<UInt8>) {
         for byte in bytes {
             guard !isFinished else { return }
             consume(byte)

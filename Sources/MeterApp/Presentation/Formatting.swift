@@ -50,9 +50,39 @@ enum Formatting {
         }
     }
 
+    /// The earliest date after `now` at which ``age(since:now:)`` produces a different string.
+    static func nextAgeChange(since date: Date, after now: Date) -> Date? {
+        let seconds = now.timeIntervalSince(date)
+        guard seconds.isFinite else { return nil }
+        let clamped = max(0, seconds)
+        let nextOffset: TimeInterval =
+            switch clamped {
+            case ..<5: 5
+            case ..<60: floor(clamped) + 1
+            case ..<3_600: (floor(clamped / 60) + 1) * 60
+            case ..<86_400: (floor(clamped / 3_600) + 1) * 3_600
+            default: (floor(clamped / 86_400) + 1) * 86_400
+            }
+        return date.addingTimeInterval(nextOffset)
+    }
+
     /// The locale for numbers in English copy. A fixed locale keeps `35.8M tokens` and
     /// `$12.34` consistent with the words around them, and keeps every builder pure.
     static let numberLocale = Locale(identifier: "en_US_POSIX")
+    /// Groups thousands (`1,241`), which `numberLocale` does not.
+    static let groupingLocale = Locale(identifier: "en_US")
+
+    private static let compactStyle = IntegerFormatStyle<Int64>.number
+        .notation(.compactName).precision(.fractionLength(0...1)).locale(numberLocale)
+    static let groupedIntegerStyle = IntegerFormatStyle<Int64>.number.locale(groupingLocale)
+    private static let moneyStyle = Decimal.FormatStyle.number
+        .precision(.fractionLength(2)).locale(groupingLocale)
+    private static let smallEstimateStyle = Decimal.FormatStyle.number
+        .precision(.fractionLength(2)).locale(numberLocale)
+    private static let largeEstimateStyle = Decimal.FormatStyle.number
+        .precision(.fractionLength(0)).locale(groupingLocale)
+    private static let creditsStyle = Decimal.FormatStyle.number
+        .precision(.fractionLength(0...1)).locale(groupingLocale)
 
     /// `35.8M tokens`, `1 token`.
     static func tokens(_ count: Int64) -> String {
@@ -66,14 +96,12 @@ enum Formatting {
 
     /// `35.8M`, `1`.
     static func compactCount(_ count: Int64) -> String {
-        count.formatted(
-            .number.notation(.compactName).precision(.fractionLength(0...1)).locale(numberLocale))
+        count.formatted(compactStyle)
     }
 
     /// `$12.34` or `$1,241.00` for US dollars, otherwise the code first: `EUR 12.34`.
     static func money(_ amount: Decimal, unit: Balance.Unit) -> String {
-        let number = amount.formatted(
-            .number.precision(.fractionLength(2)).locale(groupingLocale))
+        let number = amount.formatted(moneyStyle)
         switch unit {
         case .currency(let code) where code.uppercased() == "USD": return "$\(number)"
         case .currency(let code): return "\(code.uppercased()) \(number)"
@@ -90,8 +118,8 @@ enum Formatting {
         let amount = rounded(estimate.amount, scale: 2)
         let number =
             amount < 100
-            ? amount.formatted(.number.precision(.fractionLength(2)).locale(numberLocale))
-            : amount.formatted(.number.precision(.fractionLength(0)).locale(groupingLocale))
+            ? amount.formatted(smallEstimateStyle)
+            : amount.formatted(largeEstimateStyle)
         return "$" + number
     }
 
@@ -125,13 +153,9 @@ enum Formatting {
         return result
     }
 
-    /// Groups thousands (`1,241`), which `numberLocale` does not.
-    static let groupingLocale = Locale(identifier: "en_US")
-
     /// `12 credits`, `1.5 credits`, `72,909.6 credits`.
     static func credits(_ amount: Decimal) -> String {
-        let number = amount.formatted(
-            .number.precision(.fractionLength(0...1)).locale(groupingLocale))
+        let number = amount.formatted(creditsStyle)
         return "\(number) \(amount == 1 ? "credit" : "credits")"
     }
 

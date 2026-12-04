@@ -9,9 +9,23 @@ public enum DateParsing {
     /// A time without a zone is rejected: it could be local time, and a guess would move
     /// records to another day.
     public static func iso8601(_ text: String) -> Date? {
-        if let fast = parseRFC3339Fast(text) {
+        if let fast = parseRFC3339Fast(text.utf8) {
             return DateBounds.validated(fast)
         }
+        // Quick structural reject before invoking Foundation's throwing ISO-8601 parser:
+        // ISO-8601 with time and zone always contains 'T'/'t' and a zone marker.
+        var hasT = false
+        var hasZone = false
+        for byte in text.utf8 {
+            if byte == 0x54 || byte == 0x74 {
+                hasT = true
+            } else if hasT, byte == 0x5A || byte == 0x7A || byte == 0x2B || byte == 0x2D {
+                hasZone = true
+                break
+            }
+        }
+        guard hasT, hasZone else { return nil }
+
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
         if let date = try? Date(trimmed, strategy: .iso8601) {
@@ -25,6 +39,26 @@ public enum DateParsing {
         let fraction = String(match.2.prefix(3)).padding(toLength: 3, withPad: "0", startingAt: 0)
         let normalized = "\(match.1).\(fraction)\(match.3)"
         return DateBounds.validated(try? Date(normalized, strategy: Self.fractionalISO8601))
+    }
+
+    /// Zero-allocation ISO-8601 parser over raw UTF-8 bytes, falling back to ``iso8601(_:)``
+    /// only for uncommon ISO-8601 variants that contain a `T` separator and timezone marker.
+    public static func iso8601(_ bytes: UnsafeBufferPointer<UInt8>) -> Date? {
+        if let fast = parseRFC3339Fast(bytes) {
+            return DateBounds.validated(fast)
+        }
+        var hasT = false
+        var hasZone = false
+        for byte in bytes {
+            if byte == 0x54 || byte == 0x74 {
+                hasT = true
+            } else if hasT, byte == 0x5A || byte == 0x7A || byte == 0x2B || byte == 0x2D {
+                hasZone = true
+                break
+            }
+        }
+        guard hasT, hasZone, let text = String(bytes: bytes, encoding: .utf8) else { return nil }
+        return iso8601(text)
     }
 
     /// A Unix timestamp in seconds, or in milliseconds when the value is too large for seconds.
@@ -46,25 +80,53 @@ public enum DateParsing {
         }
     }
 
+    /// Days in `month` of `year` under the proleptic Gregorian calendar.
+    public static func daysInMonth(year: Int, month: Int) -> Int {
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: 31
+        case 4, 6, 9, 11: 30
+        case 2: isLeapYear(year) ? 29 : 28
+        default: 0
+        }
+    }
+
+    /// Days since 1970-01-01 (Howard Hinnant's civil-date algorithm).
+    public static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
+        let adjustedYear = year - (month <= 2 ? 1 : 0)
+        let era = (adjustedYear >= 0 ? adjustedYear : adjustedYear - 399) / 400
+        let yearOfEra = adjustedYear - era * 400
+        let dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        return era * 146_097 + dayOfEra - 719_468
+    }
+
     /// Zero-allocation ASCII fast path for standard RFC 3339 timestamps:
     /// `YYYY-MM-DD[T|t]HH:MM:SS(.frac...)?(Z|z|[+-]HH:?MM)` with optional outer ASCII spaces.
     /// Handles arbitrary fractional-second precision in a single pass without throwing.
-    private static func parseRFC3339Fast(_ text: String) -> Date? {
-        var bytes = text.utf8[...]
-        while let first = bytes.first, first == 0x20 || first == 0x09 {
-            bytes = bytes.dropFirst()
+    private static func parseRFC3339Fast<C: BidirectionalCollection>(_ raw: C) -> Date?
+    where C.Element == UInt8 {
+        var index = raw.startIndex
+        var end = raw.endIndex
+        while index < end, raw[index] == 0x20 || raw[index] == 0x09 {
+            index = raw.index(after: index)
         }
-        while let last = bytes.last, last == 0x20 || last == 0x09 {
-            bytes = bytes.dropLast()
+        while end > index {
+            let prev = raw.index(before: end)
+            let b = raw[prev]
+            if b == 0x20 || b == 0x09 {
+                end = prev
+            } else {
+                break
+            }
         }
         // Minimum length: `YYYY-MM-DDTHH:MM:SSZ` (20 bytes).
-        guard bytes.count >= 20 else { return nil }
-        var index = bytes.startIndex
+        guard raw.distance(from: index, to: end) >= 20 else { return nil }
 
         func nextByte() -> UInt8? {
-            guard index < bytes.endIndex else { return nil }
-            defer { index = bytes.index(after: index) }
-            return bytes[index]
+            guard index < end else { return nil }
+            let b = raw[index]
+            index = raw.index(after: index)
+            return b
         }
 
         func readDigits(_ count: Int) -> Int? {
@@ -91,19 +153,19 @@ public enum DateParsing {
         else { return nil }
 
         var fractionalSeconds = 0.0
-        if index < bytes.endIndex, bytes[index] == 0x2E {
-            index = bytes.index(after: index)
+        if index < end, raw[index] == 0x2E {
+            index = raw.index(after: index)
             var digits = 0
             var scale = 0.1
-            while index < bytes.endIndex {
-                let byte = bytes[index]
+            while index < end {
+                let byte = raw[index]
                 guard byte >= 0x30, byte <= 0x39 else { break }
                 if digits < 9 {
                     fractionalSeconds += Double(byte - 0x30) * scale
                     scale *= 0.1
                 }
                 digits += 1
-                index = bytes.index(after: index)
+                index = raw.index(after: index)
             }
             guard digits > 0 else { return nil }
         }
@@ -116,8 +178,8 @@ public enum DateParsing {
             let sign = zone == 0x2B ? 1 : -1
             guard let tzHour = readDigits(2), (0...23).contains(tzHour) else { return nil }
             let tzMinute: Int
-            if index < bytes.endIndex {
-                if bytes[index] == 0x3A { index = bytes.index(after: index) }
+            if index < end {
+                if raw[index] == 0x3A { index = raw.index(after: index) }
                 guard let m = readDigits(2), (0...59).contains(m) else { return nil }
                 tzMinute = m
             } else {
@@ -127,33 +189,14 @@ public enum DateParsing {
         } else {
             return nil
         }
-        guard index == bytes.endIndex else { return nil }
+        guard index == end else { return nil }
 
         let days = daysFromCivil(year: year, month: month, day: day)
         let wholeSeconds = days * 86_400 + hour * 3_600 + minute * 60 + second - offsetSeconds
         return Date(timeIntervalSince1970: Double(wholeSeconds) + fractionalSeconds)
     }
 
-    private static func daysInMonth(year: Int, month: Int) -> Int {
-        switch month {
-        case 1, 3, 5, 7, 8, 10, 12: 31
-        case 4, 6, 9, 11: 30
-        case 2: isLeapYear(year) ? 29 : 28
-        default: 0
-        }
-    }
-
     private static func isLeapYear(_ year: Int) -> Bool {
         (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-    }
-
-    /// Days since 1970-01-01 (Howard Hinnant's civil-date algorithm).
-    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
-        let adjustedYear = year - (month <= 2 ? 1 : 0)
-        let era = (adjustedYear >= 0 ? adjustedYear : adjustedYear - 399) / 400
-        let yearOfEra = adjustedYear - era * 400
-        let dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097 + dayOfEra - 719_468
     }
 }

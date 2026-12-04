@@ -57,13 +57,14 @@ public struct HeroModel: Equatable, Sendable {
             $0.id != selected.id && $0.hasObservation && !$0.isStale
         }
         let severity = selected.severity(context.thresholds)
+        let allCurrent = others.isEmpty ? [selected] : [selected] + others
         let runOut = Self.soonestRunOut(
-            [selected] + others, thresholds: context.thresholds, now: context.now)
+            allCurrent, thresholds: context.thresholds, now: context.now)
         let (emoji, title, tone) = Self.headline(severity, runsOut: runOut != nil)
         let subtitle =
             others.isEmpty
             ? Self.singleSubtitle(selected, severity: severity, runOut: runOut, now: context.now)
-            : Self.multipleSubtitle([selected] + others, runOut: runOut, context: context)
+            : Self.multipleSubtitle(allCurrent, runOut: runOut, context: context)
         self.init(emoji: emoji, title: title, subtitle: subtitle, tone: tone)
     }
 
@@ -136,12 +137,23 @@ public struct HeroModel: Equatable, Sendable {
     }
 
     private static func limitingWindow(_ account: AccountUsage) -> QuotaWindow? {
-        account.windows.filter { $0.isBinding && $0.usedPercent != nil }.max {
-            if $0.pressure != $1.pressure { return $0.pressure < $1.pressure }
-            guard let left = $0.resetsAt else { return false }
-            guard let right = $1.resetsAt else { return true }
-            return left < right
+        var best: QuotaWindow?
+        for window in account.windows where window.isBinding && window.usedPercent != nil {
+            guard let current = best else {
+                best = window
+                continue
+            }
+            if window.pressure != current.pressure {
+                if window.pressure > current.pressure { best = window }
+            } else if let currentReset = current.resetsAt {
+                if let candidateReset = window.resetsAt {
+                    if candidateReset > currentReset { best = window }
+                } else {
+                    best = window
+                }
+            }
         }
+        return best
     }
 
     private static func resetText(_ window: QuotaWindow, now: Date) -> String? {

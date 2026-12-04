@@ -11,20 +11,22 @@ enum ResetsBuilder {
         guard let allowance else {
             return ResetsModel(countText: "Not reported", rows: [], note: nil, summary: nil)
         }
-        let style = Date.FormatStyle(
-            date: .abbreviated, time: .shortened,
-            locale: calendar.locale ?? Formatting.numberLocale,
-            calendar: calendar, timeZone: calendar.timeZone)
-        let rows =
-            allowance.available == 0
-            ? []
-            : allowance.resets.map { reset in
+        let rows: [ResetsModel.Row]
+        if allowance.available == 0 || allowance.resets.isEmpty {
+            rows = []
+        } else {
+            let style = Date.FormatStyle(
+                date: .abbreviated, time: .shortened,
+                locale: calendar.locale ?? Formatting.numberLocale,
+                calendar: calendar, timeZone: calendar.timeZone)
+            rows = allowance.resets.map { reset in
                 ResetsModel.Row(
                     title: reset.title,
                     expiryText: expiryText(reset.expiresAt, now: now),
                     help: reset.expiresAt.map { "Expires \($0.formatted(style))" }
                         ?? "Expiry date not provided")
             }
+        }
         let note: String? =
             if allowance.available == 0 {
                 nil

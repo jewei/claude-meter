@@ -245,11 +245,19 @@ public final class LineProcess: @unchecked Sendable {
     }
 
     private func readOutput(_ descriptor: Int32) {
-        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-        let count = read(descriptor, &buffer, buffer.count)
-        if count > 0 {
-            receive(Data(buffer[0..<count]))
-        } else if count == 0 || (errno != EAGAIN && errno != EINTR) {
+        let bufferSize = 64 * 1024
+        let raw = UnsafeMutableRawBufferPointer.allocate(byteCount: bufferSize, alignment: 1)
+        defer { raw.deallocate() }
+        while true {
+            let count = read(descriptor, raw.baseAddress, bufferSize)
+            if count > 0 {
+                let data = Data(UnsafeRawBufferPointer(rebasing: raw[..<count]))
+                if !receive(data) { return }
+                if count < bufferSize { return }
+                continue
+            }
+            if count < 0 && errno == EINTR { continue }
+            if count < 0 && errno == EAGAIN { return }
             // End of file, or a read error that the next call would repeat. Flush any trailing
             // unterminated line before closing stdout.
             output.fileHandleForReading.readabilityHandler = nil
@@ -266,6 +274,7 @@ public final class LineProcess: @unchecked Sendable {
             } else {
                 continuation.finish()
             }
+            return
         }
     }
 
@@ -302,14 +311,17 @@ public final class LineProcess: @unchecked Sendable {
         return false
     }
 
-    private func receive(_ chunk: Data) {
+    @discardableResult
+    private func receive(_ chunk: Data) -> Bool {
         let result = state.withLock { $0.lines.receive(chunk) }
         switch result {
         case .success(let lines):
             for line in lines { continuation.yield(line) }
+            return true
         case .failure(let error):
             output.fileHandleForReading.readabilityHandler = nil
             continuation.finish(throwing: error)
+            return false
         }
     }
 
@@ -333,9 +345,13 @@ public final class LineProcess: @unchecked Sendable {
             if hasExited {
                 waiter.resume(true)
             } else {
-                Self.timers.asyncAfter(deadline: .now() + timeout.timeInterval) {
+                let timer = DispatchSource.makeTimerSource(queue: Self.timers)
+                timer.schedule(deadline: .now() + timeout.timeInterval)
+                timer.setEventHandler {
+                    timer.cancel()
                     waiter.resume(false)
                 }
+                timer.resume()
             }
         }
     }

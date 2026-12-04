@@ -90,8 +90,10 @@ struct AboutSettingsView: View {
         .padding(24)
     }
 
+    private static let githubImage = Bundle.module.image(forResource: "github")
+
     @ViewBuilder private var githubMark: some View {
-        if let image = Bundle.module.image(forResource: "github") {
+        if let image = Self.githubImage {
             Image(nsImage: image)
                 .renderingMode(.template)
                 .resizable()

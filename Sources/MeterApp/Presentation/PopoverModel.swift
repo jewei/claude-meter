@@ -13,6 +13,8 @@ public struct PopoverModel: Equatable, Sendable {
 
     /// `2m ago` for the main meter's observation. Nil before onboarding.
     public let updatedText: String?
+    /// When the main meter's observation was taken. Nil before onboarding or without a reading.
+    public let updatedAt: Date?
     public let showsUpdateNotice: Bool
     public let content: Content
 
@@ -20,10 +22,22 @@ public struct PopoverModel: Equatable, Sendable {
         let settings = context.settings
         let onboarded = settings.hasCompletedOnboarding
         let meter = MainMeter(context)
+        updatedAt = onboarded ? meter.selected?.observedAt : nil
         updatedText =
             onboarded ? Formatting.age(since: meter.selected?.observedAt, now: context.now) : nil
         showsUpdateNotice = context.isUpdateAvailable
         content = Self.content(context, meter: meter)
+    }
+
+    /// Formats the header's relative update age at `now` without rebuilding the full popover model.
+    public func updatedText(at now: Date) -> String? {
+        guard let updatedAt else { return updatedText }
+        return Formatting.age(since: updatedAt, now: now)
+    }
+
+    /// The earliest date after `now` when ``updatedText(at:)`` will change.
+    public static func nextUpdatedChange(since date: Date, after now: Date) -> Date? {
+        Formatting.nextAgeChange(since: date, after: now)
     }
 
     private static func content(_ context: PresentationContext, meter: MainMeter) -> Content {

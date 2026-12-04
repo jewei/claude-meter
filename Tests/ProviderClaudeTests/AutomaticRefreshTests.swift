@@ -36,6 +36,30 @@ extension ClaudeTests {
             #expect(usage.accounts[1].windows.first?.usedPercent == 20)
         }
 
+        /// The login read during reconcile is not reused after a request went out: Claude Code
+        /// may renew another account's token while the first request is in flight.
+        @Test func aLaterAccountReadsItsLoginAgainAfterARequest() async throws {
+            let harness = try ClaudeHarness.twoAccounts()
+            let work = harness.home.url.appendingPathComponent(".claude-work")
+            let body = ClaudeFixtures.fullUsage
+            let first = try await harness.provider(usageServer(["main": body, "work": body]))
+                .fetch(previous: nil)
+            harness.advance(AutomaticRefresh.otherAccountInterval)
+
+            let http = FakeHTTPClient { request in
+                if bearer(request) == "main" { harness.signIn(work, token: "work-renewed") }
+                guard let token = bearer(request), token != "work" else {
+                    return .json(401, "{}")
+                }
+                return .json(200, body)
+            }
+            let usage = try await harness.provider(http).fetch(
+                previous: first, onReconciled: { _ in })
+
+            #expect(http.usageTokens == ["main", "work-renewed"])
+            #expect(usage.accounts.allSatisfy { $0.issue == nil })
+        }
+
         @Test func accountsWithTheSameAccountAndOrganizationShareALogin() async throws {
             let harness = try ClaudeHarness()
             let main = try harness.directory(".claude", account: "acc-1", organization: "org-1")

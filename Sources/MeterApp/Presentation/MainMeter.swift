@@ -43,15 +43,14 @@ public struct MainMeter: Equatable, Sendable {
     /// selection never falls back to another provider.
     public init(_ context: PresentationContext) {
         let provider = context.mainProvider
-        let name = provider.displayName
         self.provider = provider
         let isRefreshing = context.refreshing.contains(provider)
         self.isRefreshing = isRefreshing
         guard context.isEnabled(provider) else {
             let reason =
                 provider == .claude && context.settings.claude.needsConnection
-                ? UsageIssue("Connect Claude in Settings > Data.", needsAction: true)
-                : UsageIssue("\(name) is off. Turn it on in Settings > Data.", needsAction: true)
+                ? Self.connectClaudeIssue
+                : Self.providerOffIssue(provider)
             accounts = []
             selection = .unavailable(reason)
             issue = reason
@@ -76,10 +75,13 @@ public struct MainMeter: Equatable, Sendable {
         isLoadingFirstReading =
             context.isLoadingFirstReading(provider) || (awaitsPin && isRefreshing)
 
-        let considered = pin.map { pin in accounts.filter { $0.id == pin } } ?? accounts
-        severity =
-            considered.filter(\.hasObservation).map { $0.severity(context.thresholds) }.max()
-            ?? .unknown
+        var maxSeverity = Severity.unknown
+        for account in accounts where account.hasObservation {
+            if let pin, account.id != pin { continue }
+            let s = account.severity(context.thresholds)
+            if s > maxSeverity { maxSeverity = s }
+        }
+        severity = maxSeverity
 
         // A pin selects only its own account, so a selected account is the pinned one.
         if let selected = AccountSelection.primary(in: accounts, pinned: pin) {
@@ -96,31 +98,83 @@ public struct MainMeter: Equatable, Sendable {
         }
     }
 
+    private static let connectClaudeIssue = UsageIssue(
+        "Connect Claude in Settings > Data.", needsAction: true)
+
+    private static let offIssues: [ProviderID: UsageIssue] = Dictionary(
+        uniqueKeysWithValues: ProviderID.allCases.map {
+            (
+                $0,
+                UsageIssue(
+                    "\($0.displayName) is off. Turn it on in Settings > Data.", needsAction: true)
+            )
+        })
+
+    private static let noReadingIssues: [ProviderID: UsageIssue] = Dictionary(
+        uniqueKeysWithValues: ProviderID.allCases.map {
+            ($0, UsageIssue("\($0.displayName) has no usage reading yet."))
+        })
+
+    private static let untrackedIssues: [ProviderID: UsageIssue] = Dictionary(
+        uniqueKeysWithValues: ProviderID.allCases.map {
+            (
+                $0,
+                UsageIssue(
+                    "The selected \($0.displayName) account is not tracked. Turn it on in Settings > Data.",
+                    needsAction: true)
+            )
+        })
+
+    private static let missingPinIssues: [ProviderID: UsageIssue] = Dictionary(
+        uniqueKeysWithValues: ProviderID.allCases.map {
+            ($0, UsageIssue("The selected \($0.displayName) account is no longer configured."))
+        })
+
+    private static let pinNoReadingIssues: [ProviderID: UsageIssue] = Dictionary(
+        uniqueKeysWithValues: ProviderID.allCases.map {
+            ($0, UsageIssue("The selected \($0.displayName) account has no usage reading."))
+        })
+
+    private static func providerOffIssue(_ provider: ProviderID) -> UsageIssue {
+        offIssues[provider]
+            ?? UsageIssue(
+                "\(provider.displayName) is off. Turn it on in Settings > Data.", needsAction: true)
+    }
+
     /// Why no account is selected, and whether that is a failure.
     private static func reason(
         provider: ProviderID, accounts: [AccountUsage], pin: AccountID?,
         reading: Reading<ProviderUsage>?, awaitsPin: Bool, isUntracked: Bool
     ) -> (UsageIssue, Bool) {
-        let name = provider.displayName
-        let noReading = UsageIssue("\(name) has no usage reading yet.")
+        let noReading =
+            noReadingIssues[provider]
+            ?? UsageIssue("\(provider.displayName) has no usage reading yet.")
         // Before the first reading (a launch without a saved one, a source switched on, or a
         // reconnect), a pin cannot be missing yet: nothing was read to look for it in. A
         // reading saved by an earlier launch that lacks the pin cannot show it either.
         guard let reading, !awaitsPin else { return (noReading, false) }
         // The user's choice, not a failure. A failed refresh still shows as a notice.
         if isUntracked {
-            let untracked = UsageIssue(
-                "The selected \(name) account is not tracked. Turn it on in Settings > Data.",
-                needsAction: true)
+            let untracked =
+                untrackedIssues[provider]
+                ?? UsageIssue(
+                    "The selected \(provider.displayName) account is not tracked. Turn it on in Settings > Data.",
+                    needsAction: true)
             return (untracked, false)
         }
         if let pin {
             guard let pinned = accounts.first(where: { $0.id == pin }) else {
-                let missing = UsageIssue("The selected \(name) account is no longer configured.")
+                let missing =
+                    missingPinIssues[provider]
+                    ?? UsageIssue(
+                        "The selected \(provider.displayName) account is no longer configured.")
                 return (reading.issue ?? missing, true)
             }
             if let issue = pinned.issue ?? reading.issue { return (issue, true) }
-            return (UsageIssue("The selected \(name) account has no usage reading."), false)
+            let pinNoReading =
+                pinNoReadingIssues[provider]
+                ?? UsageIssue("The selected \(provider.displayName) account has no usage reading.")
+            return (pinNoReading, false)
         }
         if let issue = reading.issue ?? accounts.lazy.compactMap(\.issue).first {
             return (issue, true)

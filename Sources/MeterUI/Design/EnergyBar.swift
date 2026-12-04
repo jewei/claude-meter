@@ -31,46 +31,43 @@ struct EnergyBar: View {
             let width = geometry.size.width
             let fillWidth = Self.fillWidth(fraction: fraction, in: width)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(
-                        Palette.track.shadow(
-                            .inner(color: .black.opacity(0.08), radius: 0.5, y: 1.5)))
-                if let shortfall,
-                    let span = Self.shortfallSpan(fraction: fraction, mark: mark, in: width)
-                {
-                    ShortfallHatch(color: shortfall)
-                        .frame(width: span.upperBound - span.lowerBound)
-                        // The stripes are slanted; their ends must stop at the mark.
-                        .clipped()
-                        .offset(x: span.lowerBound)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(
+                            Palette.track.shadow(
+                                .inner(color: .black.opacity(0.08), radius: 0.5, y: 1.5)))
+                    if let shortfall,
+                        let span = Self.shortfallSpan(fraction: fraction, mark: mark, in: width)
+                    {
+                        ShortfallHatch(color: shortfall)
+                            .frame(width: span.upperBound - span.lowerBound)
+                            // The stripes are slanted; their ends must stop at the mark.
+                            .clipped()
+                            .offset(x: span.lowerBound)
+                    }
+                    fill(width: fillWidth)
                 }
-                fill(width: fillWidth)
-            }
-            // The track's shape clips the fill, so a tiny fill follows the rounded end.
-            .clipShape(Capsule())
-            .overlay {
-                if let outline { Capsule().strokeBorder(outline, lineWidth: 1.5) }
-            }
-        }
-        .frame(height: height)
-        .animation(Motion.value(reduceMotion: reduceMotion || !isVisible), value: fraction)
-        .overlay(alignment: .leading) {
-            if let mark {
-                GeometryReader { geometry in
+                // The track's shape clips the fill, so a tiny fill follows the rounded end.
+                .clipShape(Capsule())
+                .overlay {
+                    if let outline { Capsule().strokeBorder(outline, lineWidth: 1.5) }
+                }
+                .animation(Motion.value(reduceMotion: reduceMotion || !isVisible), value: fraction)
+
+                if let mark {
                     let style = Self.markStyle(
-                        fraction: fraction, mark: mark, in: geometry.size.width, height: height)
+                        fraction: fraction, mark: mark, in: width, height: height)
                     PaceMark(length: style == .onFill ? height : height + 4, style: style)
                         .position(
                             // Inside the capsule at either end: the mark is up to 4 pt wide.
-                            x: min(
-                                max(2, Self.fillWidth(fraction: mark, in: geometry.size.width)),
-                                geometry.size.width - 2),
+                            x: min(max(2, Self.fillWidth(fraction: mark, in: width)), width - 2),
                             y: geometry.size.height / 2
                         )
                         .noShareAnimation(mark)
                 }
             }
         }
+        .frame(height: height)
         .accessibilityHidden(true)
     }
 

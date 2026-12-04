@@ -58,11 +58,35 @@ public final class AntigravityProvider: UsageProvider, DiagnosticsReporting {
     /// observation as stale; a missing CLI or signed-out login drops it. Throws only
     /// `CancellationError`.
     public func fetch(previous: ProviderUsage?) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: nil)
+    }
+
+    public func fetch(
+        previous: ProviderUsage?,
+        onReconciled: @escaping @Sendable (ProviderUsage?) async -> Void
+    ) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: onReconciled)
+    }
+
+    private func fetchInternal(
+        previous: ProviderUsage?,
+        onReconciled: (@Sendable (ProviderUsage?) async -> Void)?
+    ) async throws -> ProviderUsage {
         let now = now()
-        let previous = previous?.account(.default)
+        var reconciled = previous
         let account: AccountUsage
         do {
-            let command = try await cli.locate()
+            let command: AntigravityExecutable.Command
+            do {
+                command = try await cli.locate()
+            } catch AntigravityFailure.cliNotFound {
+                if previous != nil, let onReconciled {
+                    reconciled = nil
+                    await onReconciled(nil)
+                }
+                throw AntigravityFailure.cliNotFound
+            }
+            try Task.checkCancellation()
             let data = try await cli.fetchUsage(using: command)
             let response = try AntigravityUsageResponse(data: data)
             account = response.account(now: now)
@@ -71,13 +95,13 @@ public final class AntigravityProvider: UsageProvider, DiagnosticsReporting {
             throw CancellationError()
         } catch let failure as AntigravityFailure {
             if failure != .cliNotFound { recordRequest(.failure(failure), at: now) }
-            account = failed(failure, previous: previous, now: now)
+            account = failed(failure, previous: reconciled?.account(.default), now: now)
         } catch {
             let failure = AntigravityFailure.commandFailed(detail: error.localizedDescription)
             recordRequest(.failure(failure), at: now)
-            account = failed(failure, previous: previous, now: now)
+            account = failed(failure, previous: reconciled?.account(.default), now: now)
         }
-        if account.issue == nil, previous?.issue != nil {
+        if account.issue == nil, reconciled?.account(.default)?.issue != nil {
             Self.log.notice("Antigravity refresh recovered.")
         }
         return ProviderUsage(provider: .antigravity, accounts: [account])

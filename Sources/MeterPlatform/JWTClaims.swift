@@ -17,7 +17,7 @@ public struct JWTClaims: Sendable {
         let segments = token.split(separator: ".", omittingEmptySubsequences: false)
         guard segments.count == 3,
             let payload = Base64URL.decode(String(segments[1])),
-            case .object(let claims) = try? JSONDecoder().decode(JSONValue.self, from: payload)
+            case .object(let claims) = JSONValue.parse(payload)
         else { return nil }
         self.claims = claims
     }

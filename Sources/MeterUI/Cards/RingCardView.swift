@@ -53,7 +53,9 @@ struct RingCardView: View {
             toggle()
         } label: {
             HStack(spacing: 7) {
-                CardIdentity(card: card, layout: .spread, fontSize: 15)
+                CardIdentity(
+                    title: card.title, plan: card.plan, sharesLogin: card.sharesLogin,
+                    layout: .spread, fontSize: 15)
                 DisclosureChevron(isExpanded: isExpanded)
             }
             .frame(minHeight: 28)

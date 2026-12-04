@@ -16,7 +16,8 @@ extension AutomaticRefresh {
     /// Reads one account within `limit`. An account that runs out of time keeps its previous
     /// value, marked stale, and the refresh goes on with the next account.
     func fetchAccount(
-        _ slot: LoginSlot, prior: AccountUsage?, isActive: Bool, limit: Duration
+        _ slot: LoginSlot, prior: AccountUsage?, isActive: Bool, limit: Duration,
+        existingServices: Set<String>? = nil, prefetchedLogin: LoginRead? = nil
     ) async throws -> AccountOutcome {
         let isRequested = Locked(false)
         // The limit ends at a fixed point of the budget clock, so it covers the local reads too.
@@ -27,7 +28,8 @@ extension AutomaticRefresh {
         do {
             var outcome = try await withDeadline(limit, timer: timer) { [self] in
                 try await readAccount(
-                    slot, prior: prior, isActive: isActive, isRequested: isRequested)
+                    slot, prior: prior, isActive: isActive, isRequested: isRequested,
+                    existingServices: existingServices, prefetchedLogin: prefetchedLogin)
             }
             outcome.isRequested = isRequested.value
             return outcome
@@ -45,7 +47,8 @@ extension AutomaticRefresh {
     /// login changed is discarded. Claude Code's credentials are never refreshed; an expired
     /// token waits for Claude Code to renew it. `isRequested` is set when the request goes out.
     private func readAccount(
-        _ slot: LoginSlot, prior: AccountUsage?, isActive: Bool, isRequested: Locked<Bool>
+        _ slot: LoginSlot, prior: AccountUsage?, isActive: Bool, isRequested: Locked<Bool>,
+        existingServices: Set<String>?, prefetchedLogin: LoginRead?
     ) async throws -> AccountOutcome {
         func failed(_ failure: AccountFailure, _ status: OwnerStatus, _ identity: LocalIdentity?)
             -> AccountOutcome
@@ -56,7 +59,13 @@ extension AutomaticRefresh {
         let credential: ClaudeCredential
         let owner: AccountOwner
         let identity: LocalIdentity?
-        switch try await logins.read(slot) {
+        let initialRead: LoginRead
+        if let prefetchedLogin {
+            initialRead = prefetchedLogin
+        } else {
+            initialRead = try await logins.read(slot, existingServices: existingServices)
+        }
+        switch initialRead {
         case .failed(let failure, let status):
             return failed(failure, status, nil)
         case .ownerUnknown:

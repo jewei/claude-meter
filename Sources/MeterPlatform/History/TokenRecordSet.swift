@@ -25,8 +25,21 @@ public struct TokenRecordSet: Hashable, Sendable {
 
     /// Adds every record of `other`, with the same rule as ``insert(_:key:)``.
     public mutating func formUnion(_ other: TokenRecordSet) {
-        for (key, record) in other.keyed { insert(record, key: key) }
-        unkeyed += other.unkeyed
+        if keyed.isEmpty {
+            keyed = other.keyed
+        } else if !other.keyed.isEmpty {
+            keyed.reserveCapacity(keyed.count + other.keyed.count)
+            for (key, record) in other.keyed { insert(record, key: key) }
+        }
+        if !other.unkeyed.isEmpty {
+            unkeyed.append(contentsOf: other.unkeyed)
+        }
+    }
+
+    /// Visits every record without copying into a combined array.
+    public func forEachRecord(_ body: (TokenRecord) -> Void) {
+        for record in keyed.values { body(record) }
+        for record in unkeyed { body(record) }
     }
 
     /// Every record, once.

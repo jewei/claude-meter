@@ -21,7 +21,15 @@ struct ClaudeHistoryParser: HistoryFileParser {
     var recordCount: Int { records.count }
 
     mutating func append(_ line: Data, offset: Int64, decoder: JSONDecoder) {
-        guard let entry = try? decoder.decode(ClaudeLogLine.self, from: line) else {
+        line.withUnsafeBytes { raw in
+            append(raw.bindMemory(to: UInt8.self), offset: offset, decoder: decoder)
+        }
+    }
+
+    mutating func append(
+        _ line: UnsafeBufferPointer<UInt8>, offset: Int64, decoder _: JSONDecoder
+    ) {
+        guard let entry = ClaudeLogLine.parse(line) else {
             isPartial = true
             return
         }
@@ -34,6 +42,12 @@ struct ClaudeHistoryParser: HistoryFileParser {
         let request = entry.requestID ?? ""
         let key = entry.message?.id?.value.map { "\(request.utf8.count):\(request):\($0)" }
         if key == nil { isPartial = true }
+        // Skip pricing when an earlier streaming block already holds a strictly better record.
+        if let key, let existing = records.keyed[key],
+            count < existing.count || (count == existing.count && date > existing.date)
+        {
+            return
+        }
         let record = ClaudePrices.record(
             date: date, count: count, usage: usage, model: entry.message?.model?.value)
         records.insert(record, key: key)

@@ -53,33 +53,71 @@ struct ClaudeCodeKeychain: Sendable {
         return account.isDefault ? [legacyService] + hashed : hashed
     }
 
+    /// Both the active service and the full set of existing Claude Code services from a single
+    /// Keychain attribute query, so credential reads never spawn `/usr/bin/security` for services
+    /// that do not exist.
+    struct ServiceSnapshot: Sendable, Equatable {
+        let activeService: String?
+        let existingServices: Set<String>
+    }
+
+    /// Reads Claude Code's Keychain item attributes once (never a secret) and returns the active
+    /// service alongside every existing Claude Code service name.
+    func serviceSnapshot() async throws -> ServiceSnapshot {
+        try await run { keychain, user in
+            guard !user.isEmpty else {
+                return ServiceSnapshot(activeService: nil, existingServices: [])
+            }
+            let items = try keychain.items(servicePrefix: Self.legacyService, account: user)
+            var existing = Set<String>()
+            existing.reserveCapacity(items.count)
+            var hasLegacy = false
+            var newestHashed: KeychainItem?
+            for item in items {
+                existing.insert(item.service)
+                if item.service == Self.legacyService {
+                    hasLegacy = true
+                } else if item.service.hasPrefix(Self.hashedServicePrefix) {
+                    if let current = newestHashed {
+                        let lhsDate = current.modifiedAt ?? .distantPast
+                        let rhsDate = item.modifiedAt ?? .distantPast
+                        if rhsDate > lhsDate
+                            || (rhsDate == lhsDate && item.service < current.service)
+                        {
+                            newestHashed = item
+                        }
+                    } else {
+                        newestHashed = item
+                    }
+                }
+            }
+            let active = hasLegacy ? Self.legacyService : newestHashed?.service
+            return ServiceSnapshot(activeService: active, existingServices: existing)
+        }
+    }
+
     /// The service of the login that Claude Code uses now: the legacy item when it exists,
     /// else the most recently modified hashed item. Equal dates pick the smallest service name.
     /// Reads attributes only, never a secret. Nil when Claude Code has no login.
     func activeService() async throws -> String? {
-        try await run { keychain, user in
-            guard !user.isEmpty else { return nil }
-            let items = try keychain.items(servicePrefix: Self.legacyService, account: user)
-            if items.contains(where: { $0.service == Self.legacyService }) {
-                return Self.legacyService
-            }
-            return items.filter { $0.service.hasPrefix(Self.hashedServicePrefix) }
-                .max { lhs, rhs in
-                    let lhsDate = lhs.modifiedAt ?? .distantPast
-                    let rhsDate = rhs.modifiedAt ?? .distantPast
-                    if lhsDate != rhsDate { return lhsDate < rhsDate }
-                    return lhs.service > rhs.service
-                }?.service
-        }
+        try await serviceSnapshot().activeService
     }
 
     /// Reads the first of `services` that exists. A Keychain error stops the search, so a
-    /// locked Keychain never falls through to another login's item.
-    func credential(services: [String]) async throws -> CredentialRead {
+    /// locked Keychain never falls through to another login's item. When `existingServices` is
+    /// provided from a fresh ``serviceSnapshot()``, missing services are skipped without spawning
+    /// `/usr/bin/security`.
+    func credential(
+        services: [String], existingServices: Set<String>? = nil
+    ) async throws -> CredentialRead {
+        let candidates =
+            existingServices.map { existing in services.filter { existing.contains($0) } }
+            ?? services
+        guard !candidates.isEmpty else { return .missing }
         do {
             return try await run { keychain, user in
                 guard !user.isEmpty else { return .missing }
-                for service in services {
+                for service in candidates {
                     // Claude Code writes its items with /usr/bin/security; a read through the
                     // same tool shows no Keychain dialog.
                     guard

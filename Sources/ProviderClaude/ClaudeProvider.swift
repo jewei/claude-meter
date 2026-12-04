@@ -99,6 +99,20 @@ public final class ClaudeProvider: UsageProvider, DiagnosticsReporting {
     /// Reads every configured account. Throws ``ProviderError`` when Claude is not connected,
     /// while the HTTP 429 gate is closed, or when the whole refresh fails.
     public func fetch(previous: ProviderUsage?) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: nil)
+    }
+
+    public func fetch(
+        previous: ProviderUsage?,
+        onReconciled: @escaping @Sendable (ProviderUsage?) async -> Void
+    ) async throws -> ProviderUsage {
+        try await fetchInternal(previous: previous, onReconciled: onReconciled)
+    }
+
+    private func fetchInternal(
+        previous: ProviderUsage?,
+        onReconciled: (@Sendable (ProviderUsage?) async -> Void)?
+    ) async throws -> ProviderUsage {
         let isFirstFetch = hasRemovedVersion3Item.withLock { done in
             defer { done = true }
             return !done
@@ -110,19 +124,31 @@ public final class ClaudeProvider: UsageProvider, DiagnosticsReporting {
         do {
             switch configuration.connection {
             case .off:
+                if previous != nil, let onReconciled {
+                    await onReconciled(nil)
+                }
                 throw ProviderError(
                     AccountFailure.notConnectedMessage, needsAction: true, keepsLastReading: false)
             case .automatic:
                 // Each account has its own deadline inside the refresh budget; this is only a
                 // safety net.
                 let result = try await withDeadline(limits.safetyNet) {
-                    try await automatic.fetch(configuration, previous: previous)
+                    try await automatic.fetch(
+                        configuration, previous: previous, onReconciled: onReconciled)
                 }
                 lastRefresh.record(result.usage, activeID: result.activeID, at: now())
                 return result.usage
             case .manual:
+                let effectivePrevious: ProviderUsage?
+                if let previous, let onReconciled {
+                    let reconciled = await manual.reconcile(previous: previous)
+                    effectivePrevious = reconciled
+                    if reconciled != previous { await onReconciled(reconciled) }
+                } else {
+                    effectivePrevious = previous
+                }
                 let usage = try await withDeadline(limits.refresh) {
-                    try await manual.fetch(previous: previous)
+                    try await manual.fetch(previous: effectivePrevious)
                 }
                 lastRefresh.record(usage, activeID: ManualRefresh.accountID, at: now())
                 return usage

@@ -105,7 +105,7 @@ enum DirectoryListing {
         let changed = position?.stamp.map { $0 != stamp } ?? false
         if let position {
             while offset < position.offset {
-                guard !cancellation.isCancelled else { throw .cancelled }
+                if offset & 63 == 0, cancellation.isCancelled { throw .cancelled }
                 guard try next(in: directory) != nil else {
                     return Chunk(entries: [], next: nil, changed: changed)
                 }
@@ -116,16 +116,17 @@ enum DirectoryListing {
         var entries: [Entry] = []
         let end = offset + max(1, maxEntries)
         while offset < end {
-            guard !cancellation.isCancelled else { throw .cancelled }
+            if offset & 63 == 0, cancellation.isCancelled { throw .cancelled }
             guard let entry = try next(in: directory) else {
                 return Chunk(
                     entries: entries.sorted { $0.name < $1.name }, next: nil, changed: changed)
             }
             offset += 1
+            // Skip `.`, `..`, and dotfiles before allocating a String.
+            if entry.pointee.d_name.0 == 0x2E { continue }
             let name = withUnsafeBytes(of: entry.pointee.d_name) { bytes in
                 String(decoding: bytes.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self)
             }
-            guard !name.hasPrefix(".") else { continue }
             let kind: Entry.Kind =
                 switch Int32(entry.pointee.d_type) {
                 case DT_DIR: .directory

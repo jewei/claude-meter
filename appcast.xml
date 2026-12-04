@@ -6,6 +6,27 @@
         <description>Claude Meter release feed</description>
         <language>en</language>
         <item>
+            <title>Version 4.4.1</title>
+            <pubDate>Fri, 04 Dec 2026 15:39:23 +0000</pubDate>
+            <sparkle:version>441</sparkle:version>
+            <sparkle:shortVersionString>4.4.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:minimumUpdateVersion>295</sparkle:minimumUpdateVersion>
+            <sparkle:minimumAutoupdateVersion>400</sparkle:minimumAutoupdateVersion>
+            <description><![CDATA[
+<h3>Changed</h3>
+<ul>
+<li>Much faster token history, refreshes, and UI: - Token history scanning and parsing for Claude, Codex, Grok, and Cursor CSV exports are significantly faster (over 100× faster for large Cursor CSVs and 10–50× faster for cold and warm Codex/Claude logs), with batched change checks and bounded concurrent file reads. - Refreshes read local credentials and Keychain items once per cycle instead of twice, skip missing Claude Code Keychain services without spawning <code>/usr/bin/security</code>, and use indexed Keychain lookups instead of scanning the full Login Keychain. - Lower UI and idle overhead: the open popover updates its body every 15 seconds while the header age ticks only when its text changes, the loading spinner rotates a cached bitmap instead of rebuilding SwiftUI renderers at 30 fps, unchanged background refreshes skip menu bar bitmap redraws, card dragging avoids per-pixel view invalidations, and reading archive writes are coalesced off-main.</li>
+</ul>
+            ]]></description>
+            <enclosure
+                url="https://github.com/jewei/claude-meter/releases/download/v4.4.1/ClaudeMeter-4.4.1.dmg"
+                sparkle:edSignature="eDZDR/P3CFQ+Z7dByC1wODKLHPXagUEh2rY3FSo6O5efDo8UVHyst1egdqEnjgiviYN2nBrIpziJowwUsNOqCA=="
+                length="5856522"
+                type="application/octet-stream"
+            />
+        </item>
+        <item>
             <title>Version 4.4.0</title>
             <pubDate>Sun, 22 Nov 2026 13:22:09 +0000</pubDate>
             <sparkle:version>440</sparkle:version>

@@ -4,10 +4,13 @@ import MeterPlatform
 
 /// Cursor's dashboard endpoints. They are internal to Cursor and can change without notice.
 enum CursorAPI {
+    // swift-format-ignore: NeverForceUnwrap
     static let usageURL = URL(
         string: "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage")!
+    // swift-format-ignore: NeverForceUnwrap
     static let planURL = URL(
         string: "https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo")!
+    // swift-format-ignore: NeverForceUnwrap
     static let exportURL = URL(
         string: "https://cursor.com/api/dashboard/export-usage-events-csv")!
 

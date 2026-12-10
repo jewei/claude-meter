@@ -5,6 +5,7 @@ import MeterPlatform
 /// `GET /api/oauth/usage` for one access token, behind the shared 429 gate.
 struct UsageAPI: Sendable {
     // Compile-time literals.
+    // swift-format-ignore: NeverForceUnwrap
     static let url = URL(string: "https://api.anthropic.com/api/oauth/usage?cedar_ember=1")!
     /// Claude Code's own User-Agent format. The server decides reset-grant eligibility by
     /// client surface: the older `claude-code/<version>` form gets `ineligible_reason: surface`.

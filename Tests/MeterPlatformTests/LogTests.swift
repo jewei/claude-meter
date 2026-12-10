@@ -1,4 +1,5 @@
 import Foundation
+import MeterDomain
 import MeterTestSupport
 import Testing
 
@@ -79,5 +80,12 @@ import Testing
         Log(.history, file: file).notice("scan finished")
         file.flush()
         #expect(!FileManager.default.fileExists(atPath: file.current.path))
+    }
+
+    @Test(arguments: ProviderID.allCases)
+    func everyProviderHasALogCategory(_ provider: ProviderID) {
+        #expect(
+            Log.Category(rawValue: provider.rawValue) != nil,
+            "Add `case \(provider.rawValue)` to Log.Category, so the provider logs under its name.")
     }
 }

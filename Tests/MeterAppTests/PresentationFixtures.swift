@@ -48,12 +48,10 @@ enum Fixture {
     ) -> Settings {
         var settings = Settings()
         settings.hasCompletedOnboarding = true
-        settings.claude.isEnabled = enabled.contains(.claude)
+        for provider in ProviderID.allCases {
+            settings[sourceSwitch: provider] = enabled.contains(provider)
+        }
         settings.claude.connection = .automatic
-        settings.codex.isEnabled = enabled.contains(.codex)
-        settings.cursor.isEnabled = enabled.contains(.cursor)
-        settings.grok.isEnabled = enabled.contains(.grok)
-        settings.antigravity.isEnabled = enabled.contains(.antigravity)
         settings.menuBar.provider = main
         configure(&settings)
         return settings

@@ -6,7 +6,21 @@ import Testing
 
 @testable import MeterApp
 
+@MainActor
 @Suite struct LiveProvidersTests {
+    /// Building providers reads nothing: each reads its configuration when it refreshes.
+    let providers = LiveProviders(
+        settings: SettingsStore(store: MemoryStore()), store: MemoryStore())
+
+    @Test(arguments: ProviderID.allCases)
+    func everyProviderIsWired(_ provider: ProviderID) {
+        #expect(providers.usageProvider(provider).id == provider)
+        #expect(
+            providers.historyProvider(provider)?.id
+                == (provider.reportsTokenHistory ? provider : nil),
+            "LiveProviders.historyProvider(_:) and ProviderID.reportsTokenHistory disagree.")
+    }
+
     @Test func claudeHistoryReadsOnlyFoldersWithACard() {
         let accounts = [
             ClaudeAccount(

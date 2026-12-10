@@ -69,20 +69,41 @@ struct LiveProviders {
         return shown.map { HistoryRoot(account: $0.id, directory: $0.directory) }
     }
 
+    /// The quota source of `provider`. Every provider has one, and describes itself in
+    /// Diagnostics.
+    func usageProvider(_ provider: ProviderID) -> any UsageProvider & DiagnosticsReporting {
+        switch provider {
+        case .claude: claude
+        case .codex: codex
+        case .cursor: cursor
+        case .grok: grok
+        case .antigravity: antigravity
+        }
+    }
+
+    /// The token history of `provider`, nil exactly when it does not report one
+    /// (`ProviderID.reportsTokenHistory`).
+    func historyProvider(_ provider: ProviderID) -> (any TokenHistoryProvider)? {
+        switch provider {
+        case .claude: claudeHistory
+        case .codex: codexHistory
+        case .cursor: cursorHistory
+        case .grok: grokHistory
+        case .antigravity: nil
+        }
+    }
+
     var usageProviders: [any UsageProvider] {
-        [claude, codex, cursor, grok, antigravity]
+        ProviderID.allCases.map(usageProvider)
     }
 
     var historyProviders: [any TokenHistoryProvider] {
-        [claudeHistory, codexHistory, cursorHistory, grokHistory]
+        ProviderID.allCases.compactMap(historyProvider)
     }
 
     /// Providers that describe themselves in Diagnostics, in provider order.
     var diagnostics: [(ProviderID, any DiagnosticsReporting)] {
-        [
-            (.claude, claude), (.codex, codex), (.cursor, cursor), (.grok, grok),
-            (.antigravity, antigravity),
-        ]
+        ProviderID.allCases.map { ($0, usageProvider($0)) }
     }
 }
 

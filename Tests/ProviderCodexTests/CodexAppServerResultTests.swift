@@ -68,21 +68,50 @@ extension CodexTests {
             #expect(result.resets.map(\.title) == ["Full reset"])
         }
 
-        /// Decision 7: keyed snapshots fill missing slots with readable titles, never limit IDs.
-        @Test func keyedSnapshotsFillMissingSlotsWithReadableTitles() throws {
+        /// The `codex` snapshot fills missing slots with readable titles, never limit IDs.
+        @Test func theMainKeyedSnapshotFillsMissingSlotsWithReadableTitles() throws {
             let result = try quota(
                 #"""
                 {"rateLimits":{"limitId":"codex","primary":null,"secondary":null},
                  "rateLimitsByLimitId":{
-                  "codex_burst":{"primary":{"usedPercent":12,"windowDurationMins":60}},
-                  "codex_5h":{"primary":{"usedPercent":31,"windowDurationMins":300},
+                  "codex":{"primary":{"usedPercent":31,"windowDurationMins":300},
                     "secondary":{"usedPercent":64,"windowDurationMins":10080}},
-                  "codex_other":{"primary":{"usedPercent":20,"windowDurationMins":10080}}}}
+                  "codex_spark":{"primary":{"usedPercent":99,"windowDurationMins":300}}}}
                 """#)
             let windows = result.usage(for: home, observedAt: .reference(), owner: nil).windows
             #expect(windows.map(\.usedPercent) == [31, 64])
             #expect(windows.map(\.title) == ["Session", "Weekly"])
-            #expect(!windows.contains { $0.title.hasPrefix("codex_") })
+        }
+
+        /// Another limit ID meters one model. Its windows never stand for the account, even
+        /// when the main limit has none, and even when it comes as the top-level snapshot.
+        @Test(arguments: [
+            #"""
+            {"rateLimits":{"limitId":"codex","primary":null,"secondary":null},
+             "rateLimitsByLimitId":{
+              "codex_spark":{"primary":{"usedPercent":99,"windowDurationMins":300},
+                "secondary":{"usedPercent":98,"windowDurationMins":10080}}}}
+            """#,
+            #"""
+            {"rateLimits":{"limitId":"codex_spark",
+              "primary":{"usedPercent":99,"windowDurationMins":300}}}
+            """#,
+        ])
+        func aModelLimitIsNeverTheAccountLimit(reply: String) {
+            #expect(throws: CodexError.noUsageData) { try quota(reply) }
+        }
+
+        @Test func aModelTopLevelSnapshotYieldsToTheMainKeyedOne() throws {
+            let result = try quota(
+                #"""
+                {"rateLimits":{"limitId":"codex_spark",
+                  "primary":{"usedPercent":99,"windowDurationMins":300}},
+                 "rateLimitsByLimitId":{"codex":{
+                   "primary":{"usedPercent":12,"windowDurationMins":300},
+                   "secondary":{"usedPercent":40,"windowDurationMins":10080}}}}
+                """#)
+            #expect(result.primary?.usedPercent == 12)
+            #expect(result.secondary?.usedPercent == 40)
         }
 
         @Test func positionalWindowsWinAndKeyedOnesFillOnlyTheGap() throws {
@@ -117,18 +146,15 @@ extension CodexTests {
             #expect(result.secondary?.usedPercent == 70)
         }
 
-        /// Decision 7: one malformed keyed window drops only itself.
+        /// One malformed keyed window drops only itself.
         @Test func aMalformedKeyedWindowDropsOnlyItself() throws {
             let result = try quota(
                 #"""
-                {"rateLimits":{},"rateLimitsByLimitId":{
-                  "a_broken":{"primary":{"usedPercent":"high","windowDurationMins":300}},
-                  "b_session":{"primary":{"usedPercent":20,"windowDurationMins":300},
-                    "secondary":{"usedPercent":50,"windowDurationMins":"week"}},
-                  "c_weekly":{"secondary":{"usedPercent":50,"windowDurationMins":10080}},
-                  "d_not_an_object":[]}}
+                {"rateLimits":{},"rateLimitsByLimitId":{"codex":{
+                  "primary":{"usedPercent":"high","windowDurationMins":300},
+                  "secondary":{"usedPercent":50,"windowDurationMins":10080}}}}
                 """#)
-            #expect(result.primary?.usedPercent == 20)
+            #expect(result.primary == nil)
             #expect(result.secondary?.usedPercent == 50)
             #expect(result.secondary?.duration == 604_800)
         }

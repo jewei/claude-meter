@@ -115,7 +115,7 @@ Recorded response (`agy` 1.5.14):
 | `buckets[].id` | Stable bucket ID. |
 | `buckets[].window` | `"5h"` (18,000 s), `"weekly"` (604,800 s), `"daily"` / `"24h"` (86,400 s). |
 | `buckets[].remaining_fraction` | Fraction left, `0...1`. Used percent is `(1 − remaining_fraction) × 100`. |
-| `buckets[].reset_time` | ISO-8601 reset timestamp. Optional. |
+| `buckets[].reset_time` | ISO-8601 reset timestamp. Optional. Absent or the Unix epoch when the window has not started; both mean no reset. |
 
 ## Domain mapping
 

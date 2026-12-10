@@ -36,12 +36,18 @@ enum CodexAppServerResult {
             throw .appServerUnexpected(detail: nil)
         }
         var quota = CodexQuota()
-        quota.primary = window(limits["primary"])
-        quota.secondary = window(limits["secondary"])
+        if isMainLimit(limits) {
+            quota.primary = window(limits["primary"])
+            quota.secondary = window(limits["secondary"])
+        }
         if quota.primary == nil || quota.secondary == nil {
-            // A sibling of `rateLimits`: one snapshot per metered limit ID.
-            fillMissingSlots(
-                &quota, from: result["rateLimitsByLimitId"] ?? result["rate_limits_by_limit_id"])
+            // A sibling of `rateLimits`: one snapshot per metered limit ID. Only the main
+            // limit fills a gap; another ID meters one model and never stands for the account.
+            let keyed = result["rateLimitsByLimitId"] ?? result["rate_limits_by_limit_id"]
+            if let main = keyed?[mainLimitID]?.objectValue {
+                quota.primary = quota.primary ?? window(main["primary"])
+                quota.secondary = quota.secondary ?? window(main["secondary"])
+            }
         }
         quota.credits = CodexQuota.credits(from: limits["credits"])
         let accountFields = account?["account"]
@@ -58,29 +64,14 @@ enum CodexAppServerResult {
         return quota
     }
 
-    /// Positional windows win. Keyed snapshots fill only an empty slot: of their `primary` and
-    /// `secondary` windows, the most used session window fills the primary slot, and the most
-    /// used weekly window fills the secondary slot. A tie keeps the smallest limit ID.
-    private static func fillMissingSlots(_ quota: inout CodexQuota, from keyed: JSONValue?) {
-        var session: [CodexQuota.Window] = []
-        var weekly: [CodexQuota.Window] = []
-        for (_, value) in (keyed?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard let snapshot = value.objectValue else { continue }
-            for slot in [CodexQuota.Slot.primary, .secondary] {
-                guard let window = window(snapshot[slot.rawValue]) else { continue }
-                if CodexQuota.kind(of: window, slot: slot) == .session {
-                    session.append(window)
-                } else {
-                    weekly.append(window)
-                }
-            }
-        }
-        if quota.primary == nil { quota.primary = mostUsed(session) }
-        if quota.secondary == nil { quota.secondary = mostUsed(weekly) }
-    }
+    /// The limit ID of the account's own allowance. `wham/usage` reports the same limit as
+    /// `rate_limit` and other limits apart, in `additional_rate_limits`, which the app ignores.
+    static let mainLimitID = "codex"
 
-    private static func mostUsed(_ windows: [CodexQuota.Window]) -> CodexQuota.Window? {
-        windows.max { ($0.usedPercent ?? -1) < ($1.usedPercent ?? -1) }
+    /// True unless the snapshot names another limit. Older CLIs send no `limitId`.
+    private static func isMainLimit(_ snapshot: [String: JSONValue]) -> Bool {
+        guard let id = snapshot["limitId"]?.text ?? snapshot["limit_id"]?.text else { return true }
+        return id == mainLimitID
     }
 
     /// One window, or nil when it is absent, has no `usedPercent`, or has a field of the wrong

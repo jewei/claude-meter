@@ -12,6 +12,12 @@ are in the `v3.1.3` tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex: when Codex reports usage through its app server, a limit for one model no longer
+  shows as the account's Session or Weekly limit.
+- Antigravity: a model group that has not been used yet no longer shows a reset time in 1970.
+
 ## [4.4.1] - 2026-12-04
 
 ### Changed

@@ -56,6 +56,19 @@ import Testing
         #expect(argon.duration == .days(7))
     }
 
+    /// A bucket whose window has not started reports the Unix epoch, or no reset at all.
+    @Test(arguments: [#","reset_time":"1970-01-01T00:00:00Z""#, #","reset_time":0"#, ""])
+    func anUnstartedBucketHasNoReset(resetField: String) throws {
+        let data = Data(
+            """
+            {"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models",
+             "buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":1\(resetField)}]}]}}}
+            """.utf8)
+        let response = try AntigravityUsageResponse(data: data)
+        #expect(response.windows.map(\.resetsAt) == [nil])
+        #expect(response.windows.map(\.usedPercent) == [0])
+    }
+
     @Test func fallsBackToFirstGroupWhenGeminiGroupIsAbsent() throws {
         let data = Data(
             #"""

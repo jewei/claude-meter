@@ -6,6 +6,28 @@
         <description>Claude Meter release feed</description>
         <language>en</language>
         <item>
+            <title>Version 4.4.2</title>
+            <pubDate>Thu, 10 Dec 2026 15:03:37 +0000</pubDate>
+            <sparkle:version>442</sparkle:version>
+            <sparkle:shortVersionString>4.4.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:minimumUpdateVersion>295</sparkle:minimumUpdateVersion>
+            <sparkle:minimumAutoupdateVersion>400</sparkle:minimumAutoupdateVersion>
+            <description><![CDATA[
+<h3>Fixed</h3>
+<ul>
+<li>Codex: when Codex reports usage through its app server, a limit for one model no longer shows as the account's Session or Weekly limit.</li>
+<li>Antigravity: a model group that has not been used yet no longer shows a reset time in 1970.</li>
+</ul>
+            ]]></description>
+            <enclosure
+                url="https://github.com/jewei/claude-meter/releases/download/v4.4.2/ClaudeMeter-4.4.2.dmg"
+                sparkle:edSignature="3+DoCyCiim5N2Lk3LQRGCcGXt6T0A6050MxyqZF1ZcXJunVgRT/zZdguKGtXrTyghHLIqhyUFpCeCzxe3kBODA=="
+                length="5846394"
+                type="application/octet-stream"
+            />
+        </item>
+        <item>
             <title>Version 4.4.1</title>
             <pubDate>Fri, 04 Dec 2026 15:39:23 +0000</pubDate>
             <sparkle:version>441</sparkle:version>

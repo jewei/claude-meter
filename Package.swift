@@ -121,5 +121,13 @@ let package = Package(
             dependencies: ["MeterUI", "MeterTestSupport"],
             swiftSettings: strictSettings
         ),
+        // Rules of the repository that the compiler does not check: module boundaries,
+        // release invariants, and provider registration. It reads files; it links no app code
+        // beyond MeterDomain.
+        .testTarget(
+            name: "RepositoryTests",
+            dependencies: ["MeterDomain"],
+            swiftSettings: strictSettings
+        ),
     ]
 )

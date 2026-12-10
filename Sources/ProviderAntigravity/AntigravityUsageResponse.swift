@@ -137,7 +137,10 @@ struct AntigravityUsageResponse: Equatable, Sendable {
         let used = (1 - remaining) * 100
         let windowKind = BucketWindow(object["window"]?.text)
         let id = object["id"]?.text ?? "\(groupName.lowercased())-\(index)"
-        let resetsAt = DateParsing.date(object["reset_time"])
+        // A bucket whose window has not started can report the Unix epoch: no reset yet.
+        let resetsAt = DateParsing.date(object["reset_time"]).flatMap {
+            $0.timeIntervalSince1970 > 0 ? $0 : nil
+        }
         return Bucket(
             id: id, name: object["name"]?.text, windowKind: windowKind, usedPercent: used,
             resetsAt: resetsAt)

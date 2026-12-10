@@ -131,7 +131,8 @@ The shapes are the upstream protocol types in `openai/codex`
 | `rateLimits.primary`, `rateLimits.secondary` | Positional windows |
 | `rateLimits.credits` | `unlimited` and `balance` |
 | `rateLimits.planType` (or `plan_type`) | Plan |
-| `rateLimitsByLimitId` (or `rate_limits_by_limit_id`) | Map of limit ID to a snapshot with its own `primary` and `secondary`; fills empty slots (rule 16) |
+| `rateLimits.limitId` | `codex`, or absent from older CLIs. Another ID is not the account's limit (rule 16) |
+| `rateLimitsByLimitId` (or `rate_limits_by_limit_id`) | Map of limit ID to a snapshot with its own `primary` and `secondary`; only `codex` fills empty slots (rule 16) |
 | `rateLimitResetCredits` | `availableCount` and `credits` rows with `status`, `title`, and `expiresAt` (Unix seconds) |
 
 A window has `usedPercent` (required), `windowDurationMins`, and `resetsAt` (Unix seconds).
@@ -198,12 +199,13 @@ The app never calls an endpoint or method that uses a reset credit or renews a t
 14. A present usage window with a value of the wrong type fails the usage request. Malformed
     plan, credits, or reset metadata is dropped, and the windows stay.
 15. A reading needs a window or credits. Plan or reset metadata alone is "no usage windows".
-16. Positional `primary` and `secondary` windows win. Keyed snapshots fill only an empty slot:
-    of their `primary` and `secondary` windows, the most used session window (rule 17) fills
-    `primary`, and the most used weekly window fills `secondary`. A tie keeps the smallest
-    limit ID. A malformed keyed window drops only itself. An app-server window without a
-    numeric `usedPercent` is not a window. A value that is not a snapshot, or a map in another
-    place, never becomes a window.
+16. Only the `codex` limit is the account's allowance. Another limit ID meters one model (for
+    example a model with its own `normalModelSlug`) and never becomes a window, the same as
+    `additional_rate_limits` in `wham/usage`. Positional `primary` and `secondary` windows win,
+    unless `rateLimits.limitId` names another limit. The keyed `codex` snapshot fills only an
+    empty slot, from the same position. A malformed keyed window drops only itself. An
+    app-server window without a numeric `usedPercent` is not a window. A value that is not a
+    snapshot, or a map in another place, never becomes a window.
 17. A window of at most 24 hours is a session window. A longer window is weekly. Without a
     duration, `primary` is session and `secondary` is weekly. The window keeps its duration
     for pace (`docs/product.md` §1.8); without one it has no pace.

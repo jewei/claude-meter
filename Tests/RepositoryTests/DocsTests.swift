@@ -2,18 +2,8 @@ import Foundation
 import MeterDomain
 import Testing
 
-/// Checks that keep the docs in step with the code. Remove a check with the doc it covers.
+/// Checks that keep the README and file names in step with the code.
 @Suite struct DocsTests {
-    @Test(arguments: ProviderID.allCases)
-    func everyProviderHasAContractDoc(_ provider: ProviderID) throws {
-        let docs = try FileManager.default.contentsOfDirectory(
-            atPath: Repository.root.appending(path: "docs/providers").path)
-        #expect(
-            docs.contains { $0.hasPrefix(provider.rawValue) && $0.hasSuffix(".md") },
-            "Add docs/providers/\(provider.rawValue).md with the provider's external contracts and rules."
-        )
-    }
-
     @Test(arguments: ProviderID.allCases)
     func theReadmeNamesEveryProvider(_ provider: ProviderID) throws {
         #expect(

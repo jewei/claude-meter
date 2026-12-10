@@ -4,7 +4,9 @@ import MeterPlatform
 
 /// The two read-only ChatGPT endpoints that report Codex quota.
 struct CodexUsageAPI: Sendable {
+    // swift-format-ignore: NeverForceUnwrap
     static let usageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
+    // swift-format-ignore: NeverForceUnwrap
     static let resetCreditsURL = URL(
         string: "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits")!
 

@@ -5,10 +5,11 @@ import Foundation
 /// Inside a test process, `DefaultsStore()` keeps values in memory only, so a test can never
 /// read or change the settings of an installed copy. A domain passed explicitly is used in any
 /// process.
+///
+/// `@unchecked Sendable`: no lock. `UserDefaults` serializes access itself (Apple documents it
+/// as thread-safe), and `defaults` is never reassigned. The SDK does not mark it `Sendable`.
+/// `volatile` is a `MemoryStore`, which has its own lock.
 public final class DefaultsStore: KeyValueStore, @unchecked Sendable {
-    // No lock: `UserDefaults` serializes access itself (Apple documents it as thread-safe),
-    // and `defaults` is never reassigned. The SDK does not mark it `Sendable`. `volatile` is
-    // a `MemoryStore`, which has its own lock.
     private let defaults: UserDefaults?
     private let volatile = MemoryStore()
 

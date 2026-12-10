@@ -2,8 +2,7 @@ import Foundation
 import MeterDomain
 import MeterPlatform
 
-/// Token history: the same lifecycle as quota, with its own due rule, token, and deadline
-/// (`docs/architecture.md`).
+/// Token history: the same lifecycle as quota, with its own due rule, token, and deadline.
 extension UsageStore {
     /// Whether the token history of `id` is due: it was never read, the local day or time zone
     /// changed since the last attempt, or that attempt is at least ``historyMaxAge`` old. A

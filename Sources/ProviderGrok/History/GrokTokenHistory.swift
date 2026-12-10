@@ -40,7 +40,7 @@ public final class GrokTokenHistory: TokenHistoryProvider {
     ///
     /// Throws `CancellationError`, or ``HistoryError`` for a clock outside the accepted dates.
     /// A blocking read that times out or finds no free thread does not throw: the scanner
-    /// makes the history partial (`docs/token-history.md`).
+    /// makes the history partial.
     public func history(now: Date, previous: ProviderTokenHistory?) async throws
         -> ProviderTokenHistory
     {

@@ -163,6 +163,7 @@ public enum Redactor {
         init(_ trigger: UInt32, _ pattern: String, _ template: String = Redactor.placeholder) {
             self.trigger = trigger
             // The patterns are literals covered by tests, so a failure is a programming error.
+            // swift-format-ignore: NeverUseForceTry
             expression = try! NSRegularExpression(pattern: pattern)
             self.template = template
         }

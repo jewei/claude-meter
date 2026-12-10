@@ -5,7 +5,7 @@ import Testing
 
 @testable import MeterApp
 
-/// The hero names the binding window that runs out first (`docs/product.md`, Pace).
+/// The hero names the binding window that runs out first.
 @Suite struct HeroPaceTests {
     private func hero(
         _ accounts: [AccountUsage], pin: AccountID? = nil, now: Date = .reference()

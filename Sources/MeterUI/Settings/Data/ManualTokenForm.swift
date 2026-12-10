@@ -59,7 +59,7 @@ struct ManualTokenForm: View {
         .overlay(shape.strokeBorder(Palette.cardBorder, lineWidth: 1))
     }
 
-    /// Manual tokens must come from a separate login (`docs/providers/claude-oauth.md`).
+    /// Manual tokens must come from a separate login (`DataSourceText.manualTokensSource`).
     private var sourceNote: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: "exclamationmark.triangle.fill")

@@ -35,12 +35,28 @@ public struct Settings: Codable, Equatable, Sendable {
 
     /// Whether `provider` is in use; see ``enabledProviders``.
     public func isInUse(_ provider: ProviderID) -> Bool {
-        switch provider {
-        case .claude: claude.isEnabled && claude.connection != .off
-        case .codex: codex.isEnabled
-        case .cursor: cursor.isEnabled
-        case .grok: grok.isEnabled
-        case .antigravity: antigravity.isEnabled
+        self[sourceSwitch: provider] && (provider != .claude || claude.connection != .off)
+    }
+
+    /// The source switch of `provider` in Settings > Data.
+    public subscript(sourceSwitch provider: ProviderID) -> Bool {
+        get {
+            switch provider {
+            case .claude: claude.isEnabled
+            case .codex: codex.isEnabled
+            case .cursor: cursor.isEnabled
+            case .grok: grok.isEnabled
+            case .antigravity: antigravity.isEnabled
+            }
+        }
+        set {
+            switch provider {
+            case .claude: claude.isEnabled = newValue
+            case .codex: codex.isEnabled = newValue
+            case .cursor: cursor.isEnabled = newValue
+            case .grok: grok.isEnabled = newValue
+            case .antigravity: antigravity.isEnabled = newValue
+            }
         }
     }
 

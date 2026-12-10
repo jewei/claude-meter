@@ -9,7 +9,7 @@ import Observation
 /// refresh supersedes only its own provider; only the newest refresh can publish. Quota and
 /// history are independent: each has its own due rule, token, and deadline, so a due history
 /// never starts a quota request. Disabling a provider cancels its work, removes its readings,
-/// and rejects late results. See `docs/architecture.md` for the full lifecycle.
+/// and rejects late results.
 @MainActor @Observable
 public final class UsageStore {
     public nonisolated static let fetchDeadline: Duration = .seconds(90)

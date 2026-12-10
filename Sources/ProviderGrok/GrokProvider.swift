@@ -12,6 +12,7 @@ public final class GrokProvider: UsageProvider, DiagnosticsReporting {
     /// The account label before the user renames it.
     static let accountName = "Grok"
     /// An internal endpoint of the Grok CLI. It can change without notice.
+    // swift-format-ignore: NeverForceUnwrap
     static let billingURL = URL(
         string: "https://cli-chat-proxy.grok.com/v1/billing?format=credits")!
     static let requestDeadline: Duration = .seconds(30)

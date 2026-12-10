@@ -96,6 +96,10 @@ extension CodexTests {
             {"rateLimits":{"limitId":"codex_spark",
               "primary":{"usedPercent":99,"windowDurationMins":300}}}
             """#,
+            #"""
+            {"rateLimits":{"limit_id":"codex_spark",
+              "primary":{"usedPercent":99,"windowDurationMins":300}}}
+            """#,
         ])
         func aModelLimitIsNeverTheAccountLimit(reply: String) {
             #expect(throws: CodexError.noUsageData) { try quota(reply) }

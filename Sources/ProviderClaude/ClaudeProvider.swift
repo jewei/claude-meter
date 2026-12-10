@@ -5,8 +5,7 @@ import MeterPlatform
 /// Claude quota: one account per Claude Code config dir, or one manual login.
 ///
 /// The provider keeps no usage of its own. Each refresh receives the reading that the app holds
-/// and returns every configured account. See `docs/providers/claude-oauth.md` for the external
-/// contracts and rules.
+/// and returns every configured account.
 public final class ClaudeProvider: UsageProvider, DiagnosticsReporting {
     /// Always ``ProviderID/claude``.
     public var id: ProviderID { .claude }

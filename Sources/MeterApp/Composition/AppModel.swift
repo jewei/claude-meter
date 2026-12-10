@@ -19,7 +19,7 @@ public final class AppModel {
     public let claudeSettings: ClaudeSettingsModel?
     /// Codex homes for Settings. Nil in previews.
     public let codexSettings: CodexSettingsModel?
-    /// Optional notifications (`docs/product.md` §8).
+    /// Optional notifications.
     public let alerts: AlertCenter
 
     @ObservationIgnored let scheduler: RefreshScheduler?

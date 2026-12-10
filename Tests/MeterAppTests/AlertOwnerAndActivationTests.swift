@@ -5,7 +5,7 @@ import Testing
 
 @testable import MeterApp
 
-/// Owner changes, activations, and silent accounts (`docs/product.md` §8).
+/// Owner changes, activations, and silent accounts.
 @Suite struct AlertOwnerAndActivationTests {
     private let reset = Date.reference(.hours(2))
     private static let workSession = Alert.Key(

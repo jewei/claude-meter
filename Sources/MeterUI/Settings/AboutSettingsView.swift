@@ -8,6 +8,7 @@ import SwiftUI
 /// The card is centered in the page and scrolls when the window is too short for it, like the
 /// other pages (``SettingsPage``).
 struct AboutSettingsView: View {
+    // swift-format-ignore: NeverForceUnwrap
     static let repository = URL(string: "https://github.com/jewei/claude-meter")!
 
     @Environment(\.rendersStatically) private var rendersStatically

@@ -6,7 +6,7 @@ import Testing
 
 @testable import MeterApp
 
-/// The slower cadence under Low Power Mode or heat (`docs/architecture.md`, Scheduling).
+/// The slower cadence under Low Power Mode or heat.
 @MainActor
 @Suite(.timeLimit(.minutes(1))) struct RefreshSchedulerStrainTests {
     private let claude = FakeUsageProvider(.claude)

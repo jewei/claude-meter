@@ -5,7 +5,7 @@ import Testing
 
 @testable import MeterApp
 
-/// Cost estimates on the token rows (`docs/product.md` §5, `docs/design.md`).
+/// Cost estimates on the token rows.
 @Suite struct TokenCostRowsTests {
     private let calendar = Calendar.fixed()
 

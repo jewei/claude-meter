@@ -1,9 +1,9 @@
 import Foundation
 import MeterPlatform
 
-/// Claude API list prices, for the cost estimate of local history (`docs/token-history.md`,
-/// "Cost estimate"). The table changes only with a release: check it before each one
-/// (`docs/releasing.md`). A model that is not here has no price; the app never guesses.
+/// Claude API list prices, for the cost estimate of local history. The table changes only
+/// with a release: check it before each one (`docs/releasing.md`). A model that is not here
+/// has no price; the app never guesses.
 ///
 /// Source: https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-10-27.
 /// Cache writes cost 1.25 times the input rate for 5 minutes and 2 times for 1 hour on every

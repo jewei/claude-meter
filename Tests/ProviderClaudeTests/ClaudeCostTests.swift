@@ -6,8 +6,8 @@ import Testing
 
 @testable import ProviderClaude
 
-/// Cost estimates of Claude Code records at API list prices (`docs/token-history.md`, "Cost
-/// estimate"). Amounts are worked out by hand from the rates in ``ClaudePrices``.
+/// Cost estimates of Claude Code records at API list prices. Amounts are worked out by hand
+/// from the rates in ``ClaudePrices``.
 @Suite struct ClaudeCostTests {
     private func line(
         id: String = "m", model: String? = "claude-opus-5-5", input: Int = 1_000,

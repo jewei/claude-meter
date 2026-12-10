@@ -3,7 +3,7 @@ import Foundation
 
 /// Single-pass streaming UTF-8 JSON object validator and field extractor for JSONL history files.
 ///
-/// Every line in a history file must be one valid RFC 8259 JSON object (`docs/token-history.md`),
+/// Every line in a history file must be one valid RFC 8259 JSON object,
 /// even when the line is ignored. `JSONLineScanner` validates every byte of the line in one linear
 /// pass without building an intermediate DOM or allocating for skipped fields or ignored lines.
 public struct JSONLineScanner {

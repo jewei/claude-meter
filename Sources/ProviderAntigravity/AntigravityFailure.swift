@@ -2,7 +2,7 @@ import Foundation
 import MeterDomain
 
 /// Every way an Antigravity refresh can fail, with the message the user sees and the ownership
-/// state that decides retention (`docs/providers/antigravity.md`).
+/// state that decides retention.
 enum AntigravityFailure: Error, Equatable, Sendable {
     case cliNotFound
     case cliSearchFailed

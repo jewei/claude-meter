@@ -5,7 +5,7 @@ import Testing
 
 @testable import MeterApp
 
-/// Pace on cards: the text and the even-pace mark (`docs/product.md`, Pace).
+/// Pace on cards: the text and the even-pace mark.
 @Suite struct PaceCardTests {
     /// A 5-hour session, 2 hours in, that resets in 3 hours. 50% used runs out in 2 hours.
     private func session(used: Double) -> QuotaWindow {

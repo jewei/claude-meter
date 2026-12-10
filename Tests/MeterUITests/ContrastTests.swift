@@ -5,7 +5,7 @@ import Testing
 @testable import MeterUI
 
 /// Every text color on the background that the UI puts it on reaches WCAG 4.5:1 in light and
-/// dark appearance (`docs/design.md`, Accessibility). Tinted fills and the hover and press
+/// dark appearance. Tinted fills and the hover and press
 /// surfaces of ``QuietButtonStyle`` are blended in.
 @MainActor @Suite struct ContrastTests {
     /// A resolved sRGB color.

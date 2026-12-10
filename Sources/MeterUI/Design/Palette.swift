@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The color tokens of the design system (`docs/design.md`).
+/// The color tokens of the design system.
 ///
 /// Most tokens are backed by an `NSColor` with a dynamic provider, so one value serves light
 /// and dark appearance in SwiftUI, in AppKit chrome, and in the menu bar. The action and

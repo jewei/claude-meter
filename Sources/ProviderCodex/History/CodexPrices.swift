@@ -2,8 +2,8 @@ import Foundation
 import MeterPlatform
 
 /// OpenAI API list prices of the models that Codex uses, for the cost estimate of local
-/// history (`docs/token-history.md`, "Cost estimate"). The table changes only with a release:
-/// check it before each one (`docs/releasing.md`). A model that is not here has no price.
+/// history. The table changes only with a release: check it before each one
+/// (`docs/releasing.md`). A model that is not here has no price.
 ///
 /// Source: https://developers.openai.com/api/docs/pricing, checked 2026-10-27, standard tier.
 /// Codex logs do not say whether a cache write lasts 30 minutes or 12 hours, which OpenAI

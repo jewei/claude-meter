@@ -29,7 +29,7 @@ public enum DataSourceText {
 
     /// Next to the manual token fields: where pasted tokens may come from. Claude Meter
     /// refreshes them, which rotates the refresh token, so a copy of Claude Code's own login
-    /// would sign Claude Code out at its next renewal (`docs/providers/claude-oauth.md`).
+    /// would sign Claude Code out at its next renewal.
     public static let manualTokensSource =
         "Use tokens from a separate Claude login, not Claude Code's own login. Claude Meter "
         + "refreshes these tokens, so a copy of Claude Code's login would sign Claude Code out."

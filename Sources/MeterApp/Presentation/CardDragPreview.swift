@@ -4,7 +4,7 @@ import MeterDomain
 ///
 /// The list shows the new order while the card moves, but the settings change once, on the
 /// drop (`AppModel.moveCard`). So a card that passes over the top and comes back does not
-/// become the main meter on the way (`docs/product.md` §2.7). A preview takes only a place
+/// become the main meter on the way. A preview takes only a place
 /// that the drop accepts, so a drop is never refused.
 public struct CardDragPreview: Equatable, Sendable {
     /// The dragged card.
@@ -39,8 +39,8 @@ extension AccountsModel {
     /// gives a new preview, else `last` stays.
     ///
     /// The drag starts in the card's own place. There a first card that is not the main card
-    /// becomes the main meter, so a drop in place pins it
-    /// (`docs/product.md` §2.7). A pointer that stays in the first place reaches no target,
+    /// becomes the main meter, so a drop in place pins it.
+    /// A pointer that stays in the first place reaches no target,
     /// so only this start lets such a drag make the card the main meter.
     public func dragPreview(
         moving card: CardID, to target: Int?, after last: CardDragPreview?

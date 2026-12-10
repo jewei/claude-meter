@@ -52,8 +52,13 @@ Upgrading from 2.x? Update to 3.1.3 first; the update feed does this for you.
 
 ## Develop
 
-`make check` builds and tests everything. See [docs/development.md](docs/development.md)
-and [AGENTS.md](AGENTS.md).
+Requires Xcode 27.0 or later (Swift 6.4) on macOS 26.6 or later. CI pins the same Xcode.
+
+`make check` lints, tests, and builds everything, exactly as CI does. `make help` lists the
+other commands. `make run` builds and opens a development build. It has its own bundle
+identifier, settings, and Keychain item, but reads the same provider credentials as an
+installed copy. Xcode signs Debug builds for team 4L4SS26L9J; without that team, use
+`make run`. Releases are for the maintainer ([docs/releasing.md](docs/releasing.md)).
 
 ## License
 

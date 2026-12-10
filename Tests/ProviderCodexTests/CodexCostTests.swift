@@ -6,10 +6,9 @@ import Testing
 
 @testable import ProviderCodex
 
-/// Cost estimates of Codex records (`docs/token-history.md`, "Cost estimate"). The rollout
-/// helpers give every usage object cached input of half its input. Amounts are worked out by
-/// hand from ``CodexPrices``: GPT-6 Astra is $10 input, $1 cached input, and $50 output per
-/// million tokens.
+/// Cost estimates of Codex records. The rollout helpers give every usage object cached input
+/// of half its input. Amounts are worked out by hand from ``CodexPrices``: GPT-6 Astra is $10
+/// input, $1 cached input, and $50 output per million tokens.
 @Suite struct CodexCostTests: CodexRolloutTesting {
     let calendar = Calendar.fixed("UTC")
 

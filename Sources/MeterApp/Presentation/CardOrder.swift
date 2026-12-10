@@ -5,7 +5,7 @@ public enum CardOrder {
     /// Saved cards keep their saved order, new cards follow in automatic order, and the main
     /// card always comes first. Without a main card, the first Claude or Codex card comes
     /// first, so a saved order never puts Cursor, Grok, Antigravity, or extra usage on top
-    /// while a card that can own the menu bar shows (`docs/product.md` §2.7). Saved IDs of
+    /// while a card that can own the menu bar shows. Saved IDs of
     /// hidden cards are kept for their return.
     public static func ordered(automatic: [CardID], saved: [CardID], main: CardID?) -> [CardID] {
         let visible = Set(automatic)
@@ -46,8 +46,8 @@ public enum CardOrder {
     /// that is not the main card yet. That includes a drop in place of a first card that is
     /// not the main card, which happens when the main provider has no card: otherwise that
     /// card could never become the main meter. A move lower in the list never changes the
-    /// main meter or a pin, so a missing pinned account stays missing (`docs/product.md`
-    /// §2.5). The main card stays first; another card replaces it only by a drop on top.
+    /// main meter or a pin, so a missing pinned account stays missing.
+    /// The main card stays first; another card replaces it only by a drop on top.
     public static func move(
         _ card: CardID, to index: Int, visible: [CardID], saved: [CardID], main: CardID?
     ) -> MoveResult {

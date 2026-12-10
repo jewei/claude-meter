@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@v7
 
       # One pinned Xcode, so CI does not change compiler or formatter when the runner image
-      # changes. docs/development.md names the same version; change both together.
+      # changes. README.md names the same version; change both together.
       - name: Select Xcode
         id: xcode
         env:

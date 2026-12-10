@@ -2,7 +2,7 @@ import Foundation
 import MeterDomain
 
 /// Decides which alerts are owed. Pure: the same context, kinds, and state give the same
-/// alerts and state. `docs/product.md` §8 states the rules.
+/// alerts and state.
 ///
 /// State lives per window, because provider jobs finish separately and a restored reading is
 /// never fresh: one global "first evaluation" flag would alert for a window that the evaluator

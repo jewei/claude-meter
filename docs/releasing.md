@@ -71,7 +71,7 @@ Do these steps once on each Mac that makes releases.
    entry describes a change against the last release, never a fix of unreleased code.
 2. Commit and push everything to `main`. Make sure that CI passes. Check the price tables
    (`ClaudePrices`, `CodexPrices`) against their source pages: add new models and change
-   rates, with the new check date (`docs/token-history.md`, "Cost estimate").
+   rates, and the check date in each table.
 3. Select the version and the build number (see [The build number](#the-build-number)).
 4. Optional: make a private candidate first. It uploads to Apple notarization, but publishes
    nothing. This works on any branch:

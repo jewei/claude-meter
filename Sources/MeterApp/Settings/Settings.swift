@@ -181,6 +181,8 @@ public struct AppearanceSettings: Codable, Equatable, Sendable {
     public var menuBarWindow = MenuBarWindow.session
     /// Show `5h` or `7d` after each menu-bar percentage.
     public var showsMenuBarWindowLabel = true
+    /// Show how many agents work now in the menu bar.
+    public var showsRunningAgents = true
     public var thresholds = Thresholds.standard
 
     public init() {}

@@ -2,8 +2,8 @@ import MeterApp
 import MeterDomain
 import SwiftUI
 
-/// Settings > Appearance: card style and order, the number shown, the menu-bar window, the
-/// severity thresholds, and alerts.
+/// Settings > Appearance: card style and order, the number shown, the menu-bar window and
+/// count of running agents, the severity thresholds, and alerts.
 struct AppearanceSettingsView: View {
     let model: AppModel
 
@@ -54,7 +54,13 @@ struct AppearanceSettingsView: View {
                     MeterSwitch(
                         label: "Window label", isOn: appearance.showsMenuBarWindowLabel)
                 }
-
+                CardDivider()
+                SettingsRow(
+                    symbol: "figure.run", tint: Palette.Tile.teal, title: "Running agents",
+                    subtitle: "Show how many Claude Code sessions are working now."
+                ) {
+                    MeterSwitch(label: "Running agents", isOn: appearance.showsRunningAgents)
+                }
             }
             SettingsCard(spacing: 12) {
                 SettingsRow(

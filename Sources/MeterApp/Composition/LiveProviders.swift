@@ -19,6 +19,9 @@ struct LiveProviders {
     let cursorHistory: CursorTokenHistory
     let codexHistory: CodexTokenHistory
     let grokHistory: GrokTokenHistory
+    /// Counts the Claude Code sessions that work now, in the config dirs that have a card. Nil
+    /// when the count is unknown.
+    let runningAgents: @Sendable () async -> Int?
 
     init(settings: SettingsStore, store: any KeyValueStore) {
         let claude = ClaudeProvider(
@@ -32,6 +35,14 @@ struct LiveProviders {
                 try await claude.accounts(for: configuration),
                 connection: configuration.connection)
         })
+        runningAgents = {
+            let configuration = await MainActor.run { settings.claudeConfiguration }
+            guard configuration.connection != .off else { return 0 }
+            return await claude.workingSessionCount(for: configuration) { accounts in
+                Self.claudeHistoryRoots(accounts, connection: configuration.connection)
+                    .map(\.directory)
+            }
+        }
         let codex = CodexProvider(configuration: { @MainActor in settings.codexConfiguration })
         self.codex = codex
         cursor = CursorProvider()

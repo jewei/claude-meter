@@ -25,7 +25,8 @@ import Testing
     }
 
     private func makeModel(
-        _ settings: Settings = Settings(), display: FakeDisplay? = nil
+        _ settings: Settings = Settings(), display: FakeDisplay? = nil,
+        agents: RunningAgentsMonitor? = nil
     ) -> AppModel {
         claude.enqueue(.sample(.claude, account: "claude", observedAt: Date()))
         codex.enqueue(.sample(.codex, observedAt: Date()))
@@ -40,7 +41,7 @@ import Testing
             })
         return AppModel(
             settings: SettingsStore(store: defaults), usage: store, scheduler: scheduler,
-            updater: DisabledUpdater(), logFile: logFile)
+            agents: agents, updater: DisabledUpdater(), logFile: logFile)
     }
 
     /// Settings onboarded, with Claude connected unless `connected` is false.
@@ -147,6 +148,33 @@ import Testing
         await model.scheduler?.waitForWork()
         #expect(model.usage.readings[.claude] == nil)
         #expect(claude.fetchCount == 1)
+    }
+
+    /// The menu bar counts agents while updates run, Claude is in use, and the setting is on.
+    @Test func runningAgentsFollowTheSettings() async {
+        let agents = RunningAgentsMonitor(
+            display: nil, sleep: { _ in try await Task.sleep(for: .seconds(3_600)) }, read: { 2 })
+        let model = makeModel(active(), agents: agents)
+        #expect(model.menuBarModel(at: Date()).runningAgents == nil)
+        await model.start(archive: nil)
+        await model.scheduler?.waitForWork()
+        #expect(await waitUntil { model.menuBarModel(at: Date()).runningAgents == 2 })
+
+        let changes: [(off: (inout Settings) -> Void, on: (inout Settings) -> Void)] = [
+            (
+                { $0.appearance.showsRunningAgents = false },
+                { $0.appearance.showsRunningAgents = true }
+            ),
+            ({ $0.isPaused = true }, { $0.isPaused = false }),
+            ({ $0.claude.isEnabled = false }, { $0.claude.isEnabled = true }),
+            ({ $0.claude.connection = .off }, { $0.claude.connection = .manual }),
+        ]
+        for change in changes {
+            model.settings.update(change.off)
+            #expect(agents.count == 0)
+            model.settings.update(change.on)
+            #expect(await waitUntil { agents.count == 2 })
+        }
     }
 
     @Test func diagnosticsTextJoinsSections() {

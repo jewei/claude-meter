@@ -60,10 +60,11 @@ enum Fixture {
     static func context(
         _ settings: Settings, readings: [ProviderID: Reading<ProviderUsage>],
         refreshing: Set<ProviderID> = [], restored: Set<ProviderID> = [],
-        now: Date = .reference(), staleAfter: TimeInterval = RefreshScheduler.staleAfter
+        now: Date = .reference(), staleAfter: TimeInterval = RefreshScheduler.staleAfter,
+        runningAgents: Int = 0
     ) -> PresentationContext {
         PresentationContext(
             settings: settings, readings: readings, refreshing: refreshing, restored: restored,
-            now: now, calendar: .fixed(), staleAfter: staleAfter)
+            now: now, calendar: .fixed(), staleAfter: staleAfter, runningAgents: runningAgents)
     }
 }

@@ -1,0 +1,320 @@
+import Foundation
+import MeterDomain
+import MeterPlatform
+import MeterTestSupport
+import Testing
+
+@testable import MeterApp
+
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct KeepAwakeTests {
+    private let daemon = FakeAwakeDaemon()
+    private let timer = CancellableTimer()
+    private let clock = TestClock()
+    private let mac = Locked(MacCondition())
+    private let agents = Locked<Int?>(0)
+    private let displayOffs = Locked(0)
+    private let settings = SettingsStore(store: MemoryStore())
+
+    private func makeKeepAwake() -> KeepAwake {
+        let awake = KeepAwake(
+            settings: settings,
+            dependencies: KeepAwake.Dependencies(
+                daemon: daemon, workingAgents: { [agents] in agents.value },
+                condition: { [mac, daemon] in
+                    var condition = mac.value
+                    condition.isSleepDisabled = daemon.isOn
+                    return condition
+                },
+                turnDisplayOff: { [displayOffs] in displayOffs.withLock { $0 += 1 } },
+                now: { [clock] in clock.now }, sleep: timer.sleep))
+        settings.onChange = { old, new in
+            awake.requestDidChange(from: old.keepAwake, to: new.keepAwake)
+        }
+        return awake
+    }
+
+    /// Turns it on, and waits for the first check.
+    private func turnOn(
+        _ awake: KeepAwake, for hours: Double? = 1, sleepsWithAgents: Bool = false
+    ) async {
+        await waits(1) {
+            settings.update {
+                $0.keepAwake.end = hours.map { clock.now.addingTimeInterval(.hours($0)) }
+                $0.keepAwake.sleepsWithAgents = sleepsWithAgents
+                $0.keepAwake.isOn = true
+            }
+        }
+    }
+
+    /// Runs `action`, and waits until `count` more checks have ended in a wait.
+    private func waits(_ count: Int, after action: () -> Void) async {
+        let expected = timer.intervals.count + count
+        action()
+        #expect(await waitUntil { timer.intervals.count >= expected })
+        #expect(timer.intervals.count == expected)
+    }
+
+    /// Lets `seconds` pass and runs one check.
+    private func check(after seconds: TimeInterval = 30) async {
+        await waits(1) {
+            clock.advance(seconds)
+            timer.fire()
+        }
+    }
+
+    private func turnsOff(_ awake: KeepAwake) async -> Bool {
+        await waitUntil { awake.status == .off && !settings.settings.keepAwake.isOn }
+    }
+
+    // MARK: - The end time
+
+    @Test func renewsUntilTheEndTime() async {
+        let awake = makeKeepAwake()
+        #expect(awake.status == .off)
+        await turnOn(awake)
+        #expect(awake.status == .awake)
+        await check()
+        await check()
+        #expect(daemon.calls == [.stayAwake, .stayAwake, .stayAwake])
+        #expect(timer.intervals == [30, 30, 30])
+        clock.advance(3_540)
+        timer.fire()
+        #expect(await turnsOff(awake))
+        #expect(daemon.calls.suffix(1) == [.letSleep])
+        #expect(daemon.calls.count(where: { $0 == .letSleep }) == 1)
+    }
+
+    /// Nobody fires the timer here: a click does not wait for the next check.
+    @Test func followsTheUserAtOnce() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        await waits(1) { settings.update { $0.keepAwake.end = clock.now.addingTimeInterval(60) } }
+        #expect(daemon.calls == [.stayAwake, .stayAwake])
+        settings.update { $0.keepAwake.isOn = false }
+        #expect(await turnsOff(awake))
+        #expect(await waitUntil { daemon.calls == [.stayAwake, .stayAwake, .letSleep] })
+    }
+
+    @Test func aStopDuringARequestIsNotLost() async {
+        let awake = makeKeepAwake()
+        let gate = Gate()
+        daemon.hold(at: gate)
+        settings.update {
+            $0.keepAwake.end = clock.now.addingTimeInterval(.hours(1))
+            $0.keepAwake.isOn = true
+        }
+        #expect(await gate.waitForArrivals())
+        #expect(awake.status == .starting)
+        settings.update { $0.keepAwake.isOn = false }
+        gate.open()
+        #expect(await waitUntil { daemon.calls == [.stayAwake, .letSleep] })
+        #expect(await turnsOff(awake))
+        #expect(timer.intervals == [])
+    }
+
+    @Test func goesOnAfterARelaunch() async {
+        settings.update {
+            $0.keepAwake.end = .reference(.hours(1))
+            $0.keepAwake.isOn = true
+        }
+        let awake = makeKeepAwake()
+        await waits(1) { awake.start() }
+        #expect(awake.status == .awake)
+    }
+
+    @Test func anEndThatPassedBeforeTheRelaunchChangesNothing() async {
+        settings.update {
+            $0.keepAwake.end = .reference(-1)
+            $0.keepAwake.isOn = true
+        }
+        let awake = makeKeepAwake()
+        awake.start()
+        #expect(await turnsOff(awake))
+        #expect(daemon.calls == [])
+    }
+
+    // MARK: - The daemon
+
+    @Test func asksTheUserOnceAndThenStarts() async {
+        daemon.set(.notRegistered)
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        #expect(awake.status == .needsApproval)
+        await check(after: 2)
+        #expect(daemon.calls == [.register])
+        daemon.approve()
+        await check(after: 2)
+        #expect(awake.status == .awake)
+        #expect(daemon.calls == [.register, .stayAwake])
+        #expect(timer.intervals == [2, 2, 30])
+    }
+
+    @Test func startsAtOnceWhenMacOSNeedsNoAnswer() async {
+        daemon.set(.notRegistered)
+        daemon.setApprovalAfterRegistration(.approved)
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        #expect(awake.status == .awake)
+        #expect(daemon.calls == [.register, .stayAwake])
+    }
+
+    /// macOS may not start the daemon of an updated app until it is registered again.
+    @Test func registersADaemonThatDoesNotAnswerAgain() async {
+        daemon.fail(FakeAwakeDaemon.NoAnswer())
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        #expect(awake.status == .awake)
+        #expect(daemon.calls == [.stayAwake, .registerAgain, .stayAwake])
+    }
+
+    @Test func turnsOffWithAReasonWhenItCannotStart() async throws {
+        let awake = makeKeepAwake()
+        func fails(with error: any Error) async -> Bool {
+            settings.update {
+                $0.keepAwake.end = clock.now.addingTimeInterval(60)
+                $0.keepAwake.isOn = true
+            }
+            return await waitUntil { awake.status == .failed(error.localizedDescription) }
+        }
+        let refused = AwakeDaemonClient.RefusedError()
+        daemon.fail(refused)
+        #expect(await fails(with: refused))
+        #expect(!settings.settings.keepAwake.isOn)
+        // Registering again cannot help: the daemon did answer.
+        #expect(daemon.calls == [.stayAwake])
+
+        daemon.fail(FakeAwakeDaemon.NoAnswer(), FakeAwakeDaemon.NoAnswer())
+        #expect(await fails(with: FakeAwakeDaemon.NoAnswer()))
+        daemon.set(.notRegistered)
+        daemon.setApprovalAfterRegistration(.notRegistered)
+        #expect(await fails(with: KeepAwake.UnavailableError()))
+        #expect(!settings.settings.keepAwake.isOn)
+    }
+
+    @Test func aMissedRenewalDoesNotEndIt() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        daemon.fail(FakeAwakeDaemon.NoAnswer(), FakeAwakeDaemon.NoAnswer())
+        await check()
+        await check()
+        #expect(awake.status == .awake)
+        await check()
+        #expect(awake.status == .awake)
+        #expect(!daemon.calls.contains(.registerAgain))
+        #expect(!daemon.calls.contains(.letSleep))
+    }
+
+    // MARK: - Battery, heat, and the lid
+
+    @Test func aLowBatteryLetsTheMacSleepUntilItCharges() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        mac.withLock { $0.batteryCharge = 20 }
+        await check()
+        #expect(awake.status == .resting(.lowBattery))
+        await check()
+        #expect(daemon.calls == [.stayAwake, .letSleep])
+        mac.withLock { $0.batteryCharge = nil }
+        await check()
+        #expect(awake.status == .awake)
+        #expect(daemon.calls == [.stayAwake, .letSleep, .stayAwake])
+    }
+
+    /// A sleeping Mac wakes for moments by itself, also in a bag.
+    @Test func neverStartsWithAShutLid() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        mac.withLock { $0 = MacCondition(isHot: true, lidCallsForSleep: true) }
+        await check()
+        #expect(awake.status == .resting(.heat))
+        mac.withLock { $0.isHot = false }
+        await check()
+        await check()
+        #expect(daemon.calls == [.stayAwake, .letSleep])
+        mac.withLock { $0.lidCallsForSleep = false }
+        await check()
+        #expect(daemon.calls == [.stayAwake, .letSleep, .stayAwake])
+        #expect(awake.status == .awake)
+    }
+
+    /// An update can install itself while the lid is shut. The daemon still holds off sleep.
+    @Test func goesOnWithAShutLidAfterARelaunch() async {
+        settings.update { $0.keepAwake.isOn = true }
+        mac.withLock { $0.lidCallsForSleep = true }
+        daemon.setIsOn(true)
+        let awake = makeKeepAwake()
+        await waits(1) { awake.start() }
+        #expect(awake.status == .awake)
+        #expect(daemon.calls == [.stayAwake])
+    }
+
+    @Test func aShutLidOnlyTurnsTheDisplayOff() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        #expect(displayOffs.value == 0)
+        mac.withLock { $0.lidCallsForSleep = true }
+        await check()
+        await check()
+        #expect(awake.status == .awake)
+        #expect(displayOffs.value == 1)
+        mac.withLock { $0.lidCallsForSleep = false }
+        await check()
+        mac.withLock { $0.lidCallsForSleep = true }
+        await check()
+        #expect(displayOffs.value == 2)
+        #expect(!daemon.calls.contains(.letSleep))
+    }
+
+    // MARK: - Agents
+
+    @Test(arguments: [nil, 8]) func sleepsAfterTheLastAgent(hours: Double?) async {
+        let awake = makeKeepAwake()
+        agents.withLock { $0 = 2 }
+        await turnOn(awake, for: hours, sleepsWithAgents: hours != nil)
+        #expect(awake.workingAgents == 2)
+        await check(after: 3_600)
+        agents.withLock { $0 = 0 }
+        await check(after: 599)
+        #expect(awake.workingAgents == 0)
+        #expect(awake.status == .awake)
+        await check(after: 1)
+        #expect(awake.status == .resting(.agentsFinished))
+        #expect(daemon.calls.last == .letSleep)
+        // It is still on, and looks more often for an agent that starts again.
+        #expect(timer.intervals.last == 5)
+        agents.withLock { $0 = 1 }
+        await check(after: 5)
+        #expect(awake.status == .awake)
+        #expect(timer.intervals.last == 30)
+    }
+
+    @Test func anUnknownNumberOfAgentsIsNoWork() async {
+        let awake = makeKeepAwake()
+        agents.withLock { $0 = 1 }
+        await turnOn(awake, for: nil)
+        agents.withLock { $0 = nil }
+        await check(after: 599)
+        #expect(awake.status == .awake)
+        #expect(awake.workingAgents == 1)
+        await check(after: 1)
+        #expect(awake.status == .resting(.agentsFinished))
+    }
+
+    @Test func withoutTheCheckboxAgentsDoNotMatter() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake, for: 8)
+        await check(after: 3_600)
+        #expect(awake.status == .awake)
+        #expect(awake.workingAgents == nil)
+        // The ten minutes start with the checkbox, not an hour ago.
+        await waits(1) { settings.update { $0.keepAwake.sleepsWithAgents = true } }
+        #expect(awake.status == .awake)
+        #expect(awake.workingAgents == 0)
+        await check(after: 600)
+        #expect(awake.status == .resting(.agentsFinished))
+        await waits(1) { settings.update { $0.keepAwake.sleepsWithAgents = false } }
+        #expect(awake.status == .awake)
+        #expect(awake.workingAgents == nil)
+    }
+}

@@ -25,11 +25,30 @@ and a countdown shows when each limit resets.
 - Tokens used today, yesterday, and in the last seven days, from local sessions on this Mac
   (Claude Code, Codex, Grok) or from your Cursor account.
 - Usage-limit resets and credits, when the provider reports them.
+- [Keep awake](#keep-awake): your Mac stays awake for a time that you choose, or while agents
+  work, also with the lid shut.
 - Launch at login and signed automatic updates.
 
 Usage refreshes every five minutes while the display is awake, or every 15 minutes in Low
 Power Mode or when the Mac runs hot, and when you open the popover if the data is more than
-a minute old. Nothing runs while the display sleeps.
+a minute old. Nothing runs while the display sleeps, except **Keep awake** while it is on.
+
+## Keep awake
+
+When you shut the lid, macOS sleeps and your agents stop, whatever other apps ask for. **Keep
+awake**, at the top of the popover, prevents that, also on battery and without a display.
+
+- Choose 30 minutes to 4 hours, a time of day, or **While agents work**. One click starts it.
+  Then move the end time in half-hour steps, or stop it.
+- With **Sleep sooner if agents finish**, your Mac may sleep before the end time, 10 minutes
+  after the last Claude Code agent. Agents of other tools are not counted.
+- Your Mac may also sleep when its battery is at 20% or less and when it runs hot.
+
+macOS asks for your permission once, because only a root process can hold off sleep with the
+lid shut. That process is a small daemon inside the app. It takes requests only from Claude
+Meter, does nothing but turn `pmset disablesleep` on and off, and turns it off within two
+minutes after Claude Meter quits. While it is on, **Sleep** in the Apple menu does nothing. If
+your Mac ever stays awake when it should not, run `sudo pmset -a disablesleep 0`.
 
 ## Privacy
 

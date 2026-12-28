@@ -21,6 +21,8 @@ public final class AppModel {
     public let codexSettings: CodexSettingsModel?
     /// Optional notifications.
     public let alerts: AlertCenter
+    /// Keeps the Mac awake while the user wants it.
+    public let keepAwake: KeepAwake
 
     @ObservationIgnored let scheduler: RefreshScheduler?
     @ObservationIgnored let providers: LiveProviders?
@@ -28,6 +30,7 @@ public final class AppModel {
     init(
         settings: SettingsStore, usage: UsageStore, scheduler: RefreshScheduler?,
         updater: any Updater, logFile: LogFile, providers: LiveProviders? = nil,
+        awakeDaemon: any AwakeControlling = UnavailableAwakeDaemon(),
         notifications: (any NotificationPosting)? = nil,
         alertLimits: AlertCenter.Limits = AlertCenter.Limits()
     ) {
@@ -43,6 +46,9 @@ public final class AppModel {
         self.codexSettings = providers.map {
             CodexSettingsModel(settings: settings, provider: $0.codex)
         }
+        var awake = KeepAwake.Dependencies(daemon: awakeDaemon)
+        if let providers { awake.workingAgents = providers.workingAgents }
+        self.keepAwake = KeepAwake(settings: settings, dependencies: awake)
         self.alerts = AlertCenter(
             poster: notifications, limits: alertLimits,
             enabledKinds: { [settings] in settings.settings.alerts.enabledKinds },

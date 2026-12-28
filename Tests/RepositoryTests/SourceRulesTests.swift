@@ -3,14 +3,15 @@ import Testing
 
 /// Rules of the code base that a compiler does not check. Each failure says what to do.
 @Suite struct SourceRulesTests {
-    /// Every module except MeterPlatform, and the app target.
+    /// Every module except MeterPlatform and AwakeDaemon, which has no other module to use, and
+    /// the app target.
     static let systemFreeDirectories = [
         "Sources/MeterDomain", "Sources/ProviderClaude", "Sources/ProviderCodex",
         "Sources/ProviderCursor", "Sources/ProviderGrok", "Sources/ProviderAntigravity",
         "Sources/MeterApp", "Sources/MeterUI", "App/Sources",
     ]
 
-    static let allCode = ["Sources", "Tests", "App/Sources"]
+    static let allCode = ["Sources", "Tests", "App"]
 
     @Test func theDomainModuleDoesNoInputOrOutput() throws {
         let pattern = try Regex(
@@ -70,7 +71,7 @@ import Testing
 
     @Test func everyLogGoesThroughLog() throws {
         let pattern = try Regex(#"\b(print|debugPrint|dump|NSLog|os_log)\(|\bLogger\("#)
-        let found = try Repository.lines(in: ["Sources", "App/Sources"]).filter {
+        let found = try Repository.lines(in: ["Sources", "App"]).filter {
             $0.path != "Sources/MeterPlatform/Log.swift" && $0.matches(pattern)
         }
         #expect(
@@ -141,8 +142,9 @@ import Testing
         let allowed: Set = ["Sources/MeterPlatform/DisplaySleepMonitor.swift"]
         let pattern = try Regex(#"^\s*import\s+(SwiftUI|AppKit)\b"#)
         let found = try Repository.lines(in: [
-            "Sources/MeterDomain", "Sources/MeterPlatform", "Sources/MeterApp",
-            "Sources/ProviderClaude", "Sources/ProviderCodex", "Sources/ProviderCursor",
+            "Sources/AwakeDaemon", "Sources/MeterDomain", "Sources/MeterPlatform",
+            "Sources/MeterApp", "Sources/ProviderClaude", "Sources/ProviderCodex",
+            "Sources/ProviderCursor",
             "Sources/ProviderGrok", "Sources/ProviderAntigravity",
         ]).filter { !allowed.contains($0.path) && $0.matches(pattern) }
         #expect(
@@ -170,7 +172,7 @@ import Testing
 
     @Test func sourceFilesStayShort() throws {
         var found: [String] = []
-        for path in Repository.swiftFiles(in: ["Sources", "App/Sources"]) {
+        for path in Repository.swiftFiles(in: ["Sources", "App"]) {
             let count = try Repository.lines(of: path).count - 1
             let limit = Self.longFiles[path] ?? 300
             if count > limit {

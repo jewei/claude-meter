@@ -9,6 +9,11 @@ public enum AppIdentity {
     public static let isDevelopmentBuild =
         Bundle.main.bundleIdentifier == releaseBundleID + ".debug"
 
+    /// The bundle identifier of this build. Tests see the release one.
+    public static var bundleID: String {
+        isDevelopmentBuild ? releaseBundleID + ".debug" : releaseBundleID
+    }
+
     /// The folder name under Application Support and Logs: `ClaudeMeter`, or
     /// `ClaudeMeter Debug` for a development build.
     public static var folderName: String {
@@ -17,6 +22,6 @@ public enum AppIdentity {
 
     /// A Keychain service owned by this app, such as `com.jewei.claudemeter.claude-oauth`.
     public static func keychainService(_ name: String) -> String {
-        (isDevelopmentBuild ? releaseBundleID + ".debug" : releaseBundleID) + "." + name
+        bundleID + "." + name
     }
 }

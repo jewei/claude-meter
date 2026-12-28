@@ -8,6 +8,7 @@ extension AppModel {
         // First, so the log file also gets the warnings of the archive load. A change while
         // the file loads reaches the log file through `settingsDidChange`.
         logFile.setEnabled(settings.settings.writesLogFile)
+        keepAwake.start()
         alerts.observe(usage)
         var restored: Set<ProviderID> = []
         if let archive {
@@ -45,6 +46,7 @@ extension AppModel {
             logFile.setEnabled(new.writesLogFile)
         }
         alerts.settingsDidChange(from: old, to: new)
+        keepAwake.requestDidChange(from: old.keepAwake, to: new.keepAwake)
         if old.claude.isEnabled, !new.claude.isEnabled, claudeSettings?.isWorking == true {
             // A connect that finishes after Claude was turned off must store nothing.
             Task { await claudeSettings?.abandonConnect() }

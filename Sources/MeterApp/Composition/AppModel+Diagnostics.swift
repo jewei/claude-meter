@@ -19,6 +19,11 @@ extension AppModel {
                     "Refresh interval",
                     scheduler?.isConstrained == true
                         ? "15 min (Low Power Mode or heat)" : "5 min"),
+                DiagnosticFact("Keep awake", "\(keepAwake.status)"),
+                // The user can also turn the switch on with `pmset`. Then nothing here does.
+                DiagnosticFact(
+                    "macOS sleep",
+                    MacCondition.current().isSleepDisabled ? "held off" : "allowed"),
             ])
         let readings = DiagnosticsReport.Section(
             title: "Readings",

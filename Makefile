@@ -1,6 +1,6 @@
 # Every command an agent or a person needs. `make check` is the gate that CI runs.
 
-SOURCES := Package.swift Sources Tests App/Sources
+SOURCES := Package.swift Sources Tests App/Sources App/AwakeDaemon
 SWIFT_FLAGS := -Xswiftc -warnings-as-errors
 XCODEBUILD := xcodebuild -project ClaudeMeter.xcodeproj -scheme ClaudeMeter \
 	-derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \

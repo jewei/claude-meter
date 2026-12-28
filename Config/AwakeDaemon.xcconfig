@@ -1,0 +1,20 @@
+// Build settings for the ClaudeMeterAwake target, the root daemon inside the app.
+// AwakeDaemon-Debug.xcconfig and AwakeDaemon-Release.xcconfig include this file after the
+// settings of the app, so the daemon has the same version, signature, and Swift settings.
+
+PRODUCT_NAME = ClaudeMeterAwake
+// The app contains it. Without this, an archive has two products and cannot be exported.
+SKIP_INSTALL = YES
+
+// codesign takes the code identifier from the Info.plist inside the binary. The app accepts
+// only a daemon with the identifier below (AwakeService.requirement).
+GENERATE_INFOPLIST_FILE = YES
+CREATE_INFOPLIST_SECTION_IN_BINARY = YES
+INFOPLIST_FILE =
+
+// The daemon keeps the entitlements file of the app. Without a file, Xcode adds the
+// application identifier, a restricted entitlement that needs a provisioning profile.
+
+// A command-line tool has none of these.
+ASSETCATALOG_COMPILER_APPICON_NAME =
+EXCLUDED_SOURCE_FILE_NAMES =

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>com.jewei.claudemeter</string>
+	</array>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/ClaudeMeterAwake</string>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>Label</key>
+	<string>com.jewei.claudemeter.awake</string>
+	<key>MachServices</key>
+	<dict>
+		<key>com.jewei.claudemeter.awake</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

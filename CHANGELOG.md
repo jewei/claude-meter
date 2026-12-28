@@ -12,6 +12,14 @@ are in the `v3.1.3` tag.
 
 ## [Unreleased]
 
+### Added
+
+- Keep awake: a card at the top of the popover keeps your Mac awake for 30 minutes to 4 hours,
+  until a time of day, or while Claude Code agents work, also with the lid shut. With **Sleep
+  sooner if agents finish**, your Mac may sleep before the end time, 10 minutes after the last
+  agent. It lets go when the battery is at 20% or the Mac runs hot. macOS asks for your
+  permission once, for the small background process that this needs.
+
 ## [4.4.2] - 2026-12-10
 
 ### Fixed

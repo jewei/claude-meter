@@ -22,7 +22,8 @@ extension AppModel {
             store: usage, display: DisplaySleepMonitor(), power: PowerStateMonitor())
         let model = AppModel(
             settings: settings, usage: usage, scheduler: scheduler, updater: updater,
-            logFile: logFile, providers: providers, notifications: notifications)
+            logFile: logFile, providers: providers, awakeDaemon: AwakeDaemonClient(),
+            notifications: notifications)
         Task { await model.start(archive: archive) }
         return model
     }

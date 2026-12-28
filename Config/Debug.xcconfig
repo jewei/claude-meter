@@ -7,6 +7,8 @@
 // A separate identity, so a development build never reads or writes the settings, saved
 // readings, or update state of an installed copy.
 PRODUCT_BUNDLE_IDENTIFIER = com.jewei.claudemeter.debug
+// Copy only the daemon plist of this identity.
+EXCLUDED_SOURCE_FILE_NAMES = com.jewei.claudemeter.awake.plist
 
 // Xcode signs with the team's Apple Development certificate when you run from Xcode.
 CODE_SIGN_STYLE = Automatic

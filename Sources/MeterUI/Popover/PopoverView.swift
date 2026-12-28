@@ -32,7 +32,7 @@ struct PopoverView: View {
                             } action: { height in
                                 actions.headerHeightChanged(height)
                             }
-                        scrollingBody(popover)
+                        scrollingBody(popover, awake: model.keepAwakeModel(at: timeline.date))
                     }
                 }
             } else {
@@ -49,8 +49,10 @@ struct PopoverView: View {
         .environment(\.popoverIsVisible, presentation.isVisible)
     }
 
-    @ViewBuilder private func scrollingBody(_ popover: PopoverModel) -> some View {
-        let content = PopoverBody(popover: popover, model: model, actions: actions)
+    @ViewBuilder private func scrollingBody(
+        _ popover: PopoverModel, awake: KeepAwakeModel
+    ) -> some View {
+        let content = PopoverBody(popover: popover, awake: awake, model: model, actions: actions)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height
             } action: { height in

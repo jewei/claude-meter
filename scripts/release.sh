@@ -269,6 +269,15 @@ main() {
     # In `-R=text` the "=" marks inline text; another "=" would be a requirement syntax error.
     codesign --verify --strict -R="$(plist_value ClaudeMeterUpdateRequirement)" "$APP" ||
         die "The app does not meet its own update requirement, so it would never update."
+    # The app and its root daemon talk only to each other. Each checks the signature of the
+    # other (AwakeService.requirement in Sources/AwakeDaemon).
+    local peer="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\" and identifier"
+    local daemon="com.jewei.claudemeter.awake"
+    codesign --verify --strict -R="$peer \"com.jewei.claudemeter\"" "$APP" &&
+        codesign --verify --strict -R="$peer \"$daemon\"" "$APP/Contents/MacOS/ClaudeMeterAwake" ||
+        die "The app and its daemon would refuse each other, so Keep awake would never work."
+    [[ -f "$APP/Contents/Library/LaunchDaemons/$daemon.plist" ]] ||
+        die "The app has no $daemon.plist, so macOS would not find its daemon."
     details="$(codesign -dv "$APP" 2>&1)"
     [[ "$details" == *"TeamIdentifier=$TEAM_ID"* ]] || die "The app is not signed by $TEAM_ID."
     spctl --assess --type execute --verbose=2 "$APP"

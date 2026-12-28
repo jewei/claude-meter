@@ -16,6 +16,8 @@ public struct PopoverModel: Equatable, Sendable {
     /// When the main meter's observation was taken. Nil before onboarding or without a reading.
     public let updatedAt: Date?
     public let showsUpdateNotice: Bool
+    /// "Keep awake" has nothing to do with any reading, so it shows also while there is none.
+    public let showsKeepAwake: Bool
     public let content: Content
 
     public init(_ context: PresentationContext) {
@@ -26,6 +28,7 @@ public struct PopoverModel: Equatable, Sendable {
         updatedText =
             onboarded ? Formatting.age(since: meter.selected?.observedAt, now: context.now) : nil
         showsUpdateNotice = context.isUpdateAvailable
+        showsKeepAwake = onboarded
         content = Self.content(context, meter: meter)
     }
 

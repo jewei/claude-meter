@@ -12,13 +12,6 @@ are in the `v3.1.3` tag.
 
 ## [Unreleased]
 
-### Added
-
-- The menu bar shows how many Claude Code sessions are working now, so you see them before you
-  close the lid or unplug your display. The number updates every 30 seconds and hides when none
-  are working. A session that waits for you does not count. To hide the number, turn off
-  **Running agents** in **Settings > Appearance**.
-
 ## [4.4.2] - 2026-12-10
 
 ### Fixed

@@ -20,12 +20,9 @@ extension AppModel {
             archive: archive)
         let scheduler = RefreshScheduler(
             store: usage, display: DisplaySleepMonitor(), power: PowerStateMonitor())
-        let agents = RunningAgentsMonitor(
-            display: DisplaySleepMonitor(), read: providers.runningAgents)
         let model = AppModel(
-            settings: settings, usage: usage, scheduler: scheduler, agents: agents,
-            updater: updater, logFile: logFile, providers: providers,
-            notifications: notifications)
+            settings: settings, usage: usage, scheduler: scheduler, updater: updater,
+            logFile: logFile, providers: providers, notifications: notifications)
         Task { await model.start(archive: archive) }
         return model
     }

@@ -267,54 +267,13 @@ import Testing
 @Suite struct MenuBarModelTests {
     private func model(
         _ account: AccountUsage, configure: (inout Settings) -> Void = { _ in },
-        refreshing: Set<ProviderID> = [], now: Date = .reference(), runningAgents: Int = 0
+        refreshing: Set<ProviderID> = [], now: Date = .reference()
     ) -> MenuBarModel {
         let settings = Fixture.settings(configure: configure)
         let reading = Fixture.current(Fixture.usage(.claude, account))
         return MenuBarModel(
             Fixture.context(
-                settings, readings: [.claude: reading], refreshing: refreshing, now: now,
-                runningAgents: runningAgents))
-    }
-
-    @Test func showsAndSpeaksTheRunningAgents() {
-        let account = Fixture.account("a", session: 1, weekly: 27)
-        let none = model(account)
-        #expect(none.runningAgents == nil)
-        #expect(!none.accessibilityLabel.contains("agent"))
-        let one = model(account, runningAgents: 1)
-        #expect(one.runningAgents == 1)
-        #expect(one.text == "99% 5h")
-        #expect(one.accessibilityLabel == "\(none.accessibilityLabel) 1 agent running.")
-        #expect(model(account, runningAgents: 3).accessibilityLabel.hasSuffix(" 3 agents running."))
-    }
-
-    /// The count does not come from the quota reading, so trouble with that one leaves it.
-    @Test func theRunningAgentsStayWithoutAQuotaNumber() {
-        let stale = model(Fixture.account("a"), now: .reference(901), runningAgents: 2)
-        #expect(stale.text == nil)
-        #expect(stale.runningAgents == 2)
-        let failed = MenuBarModel(
-            Fixture.context(
-                Fixture.settings(), readings: [.claude: .failed(UsageIssue("Sign in"))],
-                runningAgents: 2))
-        #expect(failed.icon == .error)
-        #expect(failed.runningAgents == 2)
-    }
-
-    @Test func hidesTheRunningAgentsWhileCalmOrLoading() {
-        let paused = model(
-            Fixture.account("a"), configure: { $0.isPaused = true }, runningAgents: 2)
-        #expect(paused.runningAgents == nil)
-        #expect(paused.accessibilityLabel == "Claude Meter. Claude. Paused.")
-        let fresh = MenuBarModel(Fixture.context(Settings(), readings: [:], runningAgents: 2))
-        #expect(fresh.runningAgents == nil)
-        // The loading arrow turns the whole label, and a number must not turn with it.
-        let loading = MenuBarModel(
-            Fixture.context(
-                Fixture.settings(), readings: [:], refreshing: [.claude], runningAgents: 2))
-        #expect(loading.icon == .loading)
-        #expect(loading.runningAgents == nil)
+                settings, readings: [.claude: reading], refreshing: refreshing, now: now))
     }
 
     @Test func showsTheSessionWindowByDefault() {

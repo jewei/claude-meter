@@ -10,8 +10,8 @@ import SwiftUI
 /// button. So everything is a template except the pill, the one alert that keeps its color.
 /// Both images have the same size, so the pill lines up with the bolt.
 struct MenuBarImage {
-    /// The icon, the numbers, and the stale dot, as a template. Paused and not set up draw it
-    /// in the secondary color, which a template keeps as a lower opacity.
+    /// The icon, the number, and the stale dot, as a template. Paused and not set up draw it in the secondary
+    /// color, which a template keeps as a lower opacity.
     let ink: NSImage
     /// The red "0" pill. Nil unless no energy is left.
     let badge: NSImage?

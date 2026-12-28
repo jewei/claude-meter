@@ -40,7 +40,7 @@ enum Repository {
 
     /// Every line of Swift code, read once for all tests.
     private static let corpus: Result<[SourceLine], any Error> = Result {
-        try swiftFiles(in: ["Sources", "Tests", "App/Sources"]).flatMap(lines(of:))
+        try swiftFiles(in: ["Sources", "Tests", "App"]).flatMap(lines(of:))
     }
 
     /// The lines of the Swift files under `directories`.

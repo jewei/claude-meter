@@ -3,6 +3,9 @@
 
 #include "Base.xcconfig"
 
+// Copy only the daemon plist of this identity.
+EXCLUDED_SOURCE_FILE_NAMES = com.jewei.claudemeter.debug.awake.plist
+
 // Developer ID signing with the hardened runtime, which notarization requires.
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Developer ID Application

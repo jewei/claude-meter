@@ -2,12 +2,14 @@
 import PackageDescription
 
 // Layers, lowest first. A module imports only modules above it in this list.
+//   AwakeDaemon   the root daemon that keeps the Mac awake, and the requests it takes
 //   MeterDomain   values and pure rules
 //   MeterPlatform operating-system adapters (HTTP, Keychain, files, processes, logs)
 //   Provider*     one module per usage source
 //   MeterApp      settings, refresh lifecycle, presentation models
 //   MeterUI       SwiftUI views, status item, windows
-// The Xcode app target in App/ links MeterUI and Sparkle.
+// The Xcode app target in App/ links MeterUI and Sparkle. Its daemon target links only
+// AwakeDaemon, so no other code of the app runs as root.
 
 let strictSettings: [SwiftSetting] = [
     .enableUpcomingFeature("ExistentialAny"),
@@ -22,13 +24,15 @@ let package = Package(
     name: "ClaudeMeter",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "MeterUI", targets: ["MeterUI"])
+        .library(name: "MeterUI", targets: ["MeterUI"]),
+        .library(name: "AwakeDaemon", targets: ["AwakeDaemon"]),
     ],
     targets: [
+        .target(name: "AwakeDaemon", swiftSettings: strictSettings),
         .target(name: "MeterDomain", swiftSettings: strictSettings),
         .target(
             name: "MeterPlatform",
-            dependencies: ["MeterDomain"],
+            dependencies: ["AwakeDaemon", "MeterDomain"],
             swiftSettings: strictSettings,
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
@@ -77,13 +81,18 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .testTarget(
+            name: "AwakeDaemonTests",
+            dependencies: ["AwakeDaemon"],
+            swiftSettings: strictSettings
+        ),
+        .testTarget(
             name: "MeterDomainTests",
             dependencies: ["MeterDomain", "MeterTestSupport"],
             swiftSettings: strictSettings
         ),
         .testTarget(
             name: "MeterPlatformTests",
-            dependencies: ["MeterPlatform", "MeterTestSupport"],
+            dependencies: ["AwakeDaemon", "MeterPlatform", "MeterTestSupport"],
             swiftSettings: strictSettings
         ),
         .testTarget(
@@ -123,10 +132,10 @@ let package = Package(
         ),
         // Rules of the repository that the compiler does not check: module boundaries,
         // release invariants, and provider registration. It reads files; it links no app code
-        // beyond MeterDomain.
+        // beyond MeterDomain and the names in AwakeDaemon.
         .testTarget(
             name: "RepositoryTests",
-            dependencies: ["MeterDomain"],
+            dependencies: ["AwakeDaemon", "MeterDomain"],
             swiftSettings: strictSettings
         ),
     ]

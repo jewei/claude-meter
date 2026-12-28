@@ -20,7 +20,7 @@ import Testing
     /// A doc named by path exists, so deleting a doc leaves no citation of it behind.
     @Test func everyNamedDocExists() throws {
         let docPath = /docs\/[A-Za-z0-9_\/.-]+\.(?:md|png)/
-        var cited = try Repository.lines(in: ["Sources", "Tests", "App/Sources"]).map {
+        var cited = try Repository.lines(in: ["Sources", "Tests", "App"]).map {
             (place: "\($0.path):\($0.number)", text: $0.text)
         }
         for path in Self.textFiles() {

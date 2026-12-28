@@ -9,7 +9,47 @@
 /* Begin PBXBuildFile section */
 		10F00CCF4E06773D0B07CC8C /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 7C85E4E094095728DF381BC9 /* Sparkle */; };
 		35D25DC72B18B63F047BB1AC /* MeterUI in Frameworks */ = {isa = PBXBuildFile; productRef = 05C4951A935454461E91A8CE /* MeterUI */; };
+		A5A1E0000000000000000001 /* AwakeDaemon in Frameworks */ = {isa = PBXBuildFile; productRef = A5A1E0000000000000000017 /* AwakeDaemon */; };
+		A5A1E0000000000000000002 /* ClaudeMeterAwake in Embed Daemon */ = {isa = PBXBuildFile; fileRef = A5A1E0000000000000000005 /* ClaudeMeterAwake */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		A5A1E0000000000000000003 /* com.jewei.claudemeter.awake.plist in Copy Daemon Plist */ = {isa = PBXBuildFile; fileRef = A5A1E0000000000000000006 /* com.jewei.claudemeter.awake.plist */; };
+		A5A1E0000000000000000004 /* com.jewei.claudemeter.debug.awake.plist in Copy Daemon Plist */ = {isa = PBXBuildFile; fileRef = A5A1E0000000000000000007 /* com.jewei.claudemeter.debug.awake.plist */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A5A1E0000000000000000016 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1CD3EBDBD9DA2FDEDE87ECC3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5A1E0000000000000000011;
+			remoteInfo = ClaudeMeterAwake;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A5A1E000000000000000000F /* Embed Daemon */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				A5A1E0000000000000000002 /* ClaudeMeterAwake in Embed Daemon */,
+			);
+			name = "Embed Daemon";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5A1E0000000000000000010 /* Copy Daemon Plist */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchDaemons;
+			dstSubfolderSpec = 1;
+			files = (
+				A5A1E0000000000000000003 /* com.jewei.claudemeter.awake.plist in Copy Daemon Plist */,
+				A5A1E0000000000000000004 /* com.jewei.claudemeter.debug.awake.plist in Copy Daemon Plist */,
+			);
+			name = "Copy Daemon Plist";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		20268331742471B35077ECA1 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
@@ -19,6 +59,12 @@
 		71B152A8A532256D1D595ADE /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		844DE736A16DF1D92B79595C /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		B9DBDCA210D540B7D23E7B83 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		A5A1E0000000000000000005 /* ClaudeMeterAwake */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = ClaudeMeterAwake; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5A1E0000000000000000006 /* com.jewei.claudemeter.awake.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.jewei.claudemeter.awake.plist; sourceTree = "<group>"; };
+		A5A1E0000000000000000007 /* com.jewei.claudemeter.debug.awake.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.jewei.claudemeter.debug.awake.plist; sourceTree = "<group>"; };
+		A5A1E0000000000000000008 /* AwakeDaemon.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AwakeDaemon.xcconfig; sourceTree = "<group>"; };
+		A5A1E0000000000000000009 /* AwakeDaemon-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "AwakeDaemon-Debug.xcconfig"; sourceTree = "<group>"; };
+		A5A1E000000000000000000A /* AwakeDaemon-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "AwakeDaemon-Release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -32,6 +78,11 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+		A5A1E000000000000000000B /* AwakeDaemon */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AwakeDaemon;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -41,6 +92,14 @@
 			files = (
 				35D25DC72B18B63F047BB1AC /* MeterUI in Frameworks */,
 				10F00CCF4E06773D0B07CC8C /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5A1E000000000000000000E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A5A1E0000000000000000001 /* AwakeDaemon in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -60,6 +119,7 @@
 			isa = PBXGroup;
 			children = (
 				6C9490E456192838C4B1CD6F /* ClaudeMeter.app */,
+				A5A1E0000000000000000005 /* ClaudeMeterAwake */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -71,6 +131,9 @@
 				B9DBDCA210D540B7D23E7B83 /* Debug.xcconfig */,
 				20268331742471B35077ECA1 /* Release.xcconfig */,
 				844DE736A16DF1D92B79595C /* Version.xcconfig */,
+				A5A1E0000000000000000008 /* AwakeDaemon.xcconfig */,
+				A5A1E0000000000000000009 /* AwakeDaemon-Debug.xcconfig */,
+				A5A1E000000000000000000A /* AwakeDaemon-Release.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -82,8 +145,19 @@
 				FD3EE7912796E96C9AF6B7F5 /* Resources */,
 				63C7DAB29C575CE400207873 /* Info.plist */,
 				6DED17EF517A6AB4DB0E80E7 /* ClaudeMeter.entitlements */,
+				A5A1E000000000000000000B /* AwakeDaemon */,
+				A5A1E000000000000000000C /* LaunchDaemons */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		A5A1E000000000000000000C /* LaunchDaemons */ = {
+			isa = PBXGroup;
+			children = (
+				A5A1E0000000000000000006 /* com.jewei.claudemeter.awake.plist */,
+				A5A1E0000000000000000007 /* com.jewei.claudemeter.debug.awake.plist */,
+			);
+			path = LaunchDaemons;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -96,10 +170,13 @@
 				3DD1255A9DBD30BAB485CD8F /* Sources */,
 				50BB0B90A6DF6BE92E23F5C1 /* Frameworks */,
 				E3ACD70A0C364BE15F235401 /* Resources */,
+				A5A1E000000000000000000F /* Embed Daemon */,
+				A5A1E0000000000000000010 /* Copy Daemon Plist */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A5A1E0000000000000000015 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				748E729F31515827B5D41C13 /* Sources */,
@@ -114,6 +191,28 @@
 			productReference = 6C9490E456192838C4B1CD6F /* ClaudeMeter.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A5A1E0000000000000000011 /* ClaudeMeterAwake */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5A1E0000000000000000014 /* Build configuration list for PBXNativeTarget "ClaudeMeterAwake" */;
+			buildPhases = (
+				A5A1E000000000000000000D /* Sources */,
+				A5A1E000000000000000000E /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A5A1E000000000000000000B /* AwakeDaemon */,
+			);
+			name = ClaudeMeterAwake;
+			packageProductDependencies = (
+				A5A1E0000000000000000017 /* AwakeDaemon */,
+			);
+			productName = ClaudeMeterAwake;
+			productReference = A5A1E0000000000000000005 /* ClaudeMeterAwake */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -125,6 +224,9 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					FBDC3702D0CEB4E44FD3C0D3 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					A5A1E0000000000000000011 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -148,6 +250,7 @@
 			projectRoot = "";
 			targets = (
 				FBDC3702D0CEB4E44FD3C0D3 /* ClaudeMeter */,
+				A5A1E0000000000000000011 /* ClaudeMeterAwake */,
 			);
 		};
 /* End PBXProject section */
@@ -170,7 +273,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A5A1E000000000000000000D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A5A1E0000000000000000015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5A1E0000000000000000011 /* ClaudeMeterAwake */;
+			targetProxy = A5A1E0000000000000000016 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		08DA39EAD254B3F28851CABD /* Debug */ = {
@@ -199,6 +317,20 @@
 			};
 			name = Release;
 		};
+		A5A1E0000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A5A1E0000000000000000009 /* AwakeDaemon-Debug.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A5A1E0000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A5A1E000000000000000000A /* AwakeDaemon-Release.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -216,6 +348,15 @@
 			buildConfigurations = (
 				08DA39EAD254B3F28851CABD /* Debug */,
 				AD0159638061130C2F79339A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5A1E0000000000000000014 /* Build configuration list for PBXNativeTarget "ClaudeMeterAwake" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5A1E0000000000000000012 /* Debug */,
+				A5A1E0000000000000000013 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -250,6 +391,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 0127D0CA16A9D12F1097FFB0 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		A5A1E0000000000000000017 /* AwakeDaemon */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1AE55F2E1068CDC0E429FA4D /* XCLocalSwiftPackageReference "." */;
+			productName = AwakeDaemon;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

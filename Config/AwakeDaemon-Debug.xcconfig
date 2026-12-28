@@ -1,0 +1,5 @@
+#include "Debug.xcconfig"
+#include "AwakeDaemon.xcconfig"
+
+// The name that AwakeService.name(ofApp:) gives, and the label in App/LaunchDaemons.
+PRODUCT_BUNDLE_IDENTIFIER = com.jewei.claudemeter.debug.awake

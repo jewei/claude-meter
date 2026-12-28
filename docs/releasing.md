@@ -85,6 +85,13 @@ Do these steps once on each Mac that makes releases.
    dialog appears before you select **Connect automatically**. Tests cannot show a system
    dialog, so this is the only check of the no-prompt rule.
 
+   For a release that changes **Keep awake** or its root daemon (`Sources/AwakeDaemon`), put
+   the candidate in `/Applications`, turn **Keep awake** on, and allow it in System Settings.
+   Unplug the power adapter and the displays, and shut the lid for a few minutes. After that,
+   `pmset -g log | grep "Clamshell Sleep"` must show no new line. Then select **Stop**, and
+   `pmset -g | grep SleepDisabled` must show 0. Tests cannot start a root daemon, so this is
+   the only check that the Mac stays awake.
+
    The candidate is a Release build with the installed app's identity: it uses the same
    settings and Keychain items. At its first fetch it deletes the 3.x manual Claude login,
    and it saves 4.x settings that a later install also reads. Quit the installed app first.
@@ -122,10 +129,11 @@ step prints `==> <step>`.
    package version that the project pins.
 7. **Validate the artifacts:** `codesign --verify --deep --strict`, the app's own update
    requirement (`ClaudeMeterUpdateRequirement` in Info.plist; an app that fails it never
-   updates), the team identifier, `spctl` for the app and the DMG, `stapler validate` for
-   both, `sign_update --verify`, the DMG length, the app version and build, the dSYM UUIDs
-   against the app binary, and the app inside the mounted DMG with its `Applications`
-   link. Then it zips the dSYMs.
+   updates), the signatures by which the app and its root daemon accept each other, the team
+   identifier, `spctl` for the app and the DMG, `stapler validate` for both,
+   `sign_update --verify`, the DMG length, the app version and build, the dSYM UUIDs against
+   the app binary, and the app inside the mounted DMG with its `Applications` link. Then it
+   zips the dSYMs.
 8. **Write the candidate feed** to `build/release/appcast.xml`. It adds one item above the
    newest item and keeps all existing items. The item has the version, the build, the
    minimum macOS version from the app, `minimumUpdateVersion` 295,

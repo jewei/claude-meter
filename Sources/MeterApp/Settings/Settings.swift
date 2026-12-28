@@ -20,6 +20,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var menuBar = MenuBarSettings()
     public var cards = CardSettings()
     public var alerts = AlertSettings()
+    public var keepAwake = KeepAwakeSettings()
     /// Write a private log file in `~/Library/Logs/ClaudeMeter`.
     public var writesLogFile = false
 
@@ -203,6 +204,22 @@ public struct AlertSettings: Codable, Equatable, Sendable {
         if runOut { kinds.insert(.runOut) }
         if refill { kinds.insert(.refill) }
         return kinds
+    }
+}
+
+/// What the user asked of "Keep awake". It is stored, so it goes on after an update or a restart.
+public struct KeepAwakeSettings: Codable, Equatable, Sendable {
+    public var isOn = false
+    /// When it ends. Nil: it has no end time and stays awake while agents work.
+    public var end: Date?
+    /// The Mac may also sleep before ``end``, when the agents have finished.
+    public var sleepsWithAgents = false
+
+    public init() {}
+
+    /// The agents decide, with or without an end time.
+    public var watchesAgents: Bool {
+        isOn && (end == nil || sleepsWithAgents)
     }
 }
 

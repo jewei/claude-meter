@@ -1,0 +1,248 @@
+import Foundation
+import MeterDomain
+import MeterPlatform
+import Observation
+
+/// Keeps the Mac awake for as long as the user asked (``KeepAwakeSettings``), also with the
+/// lid shut.
+///
+/// While it is on, it checks at least every 30 s, also while the display sleeps, and renews a
+/// short lease with the root daemon. A quit or a crash needs no cleanup: the lease runs out, and the
+/// daemon lets the Mac sleep.
+@MainActor @Observable
+public final class KeepAwake {
+    public enum Status: Equatable, Sendable {
+        case off
+        case starting
+        /// The user must allow the daemon in System Settings, once.
+        case needsApproval
+        case awake
+        /// The Mac may sleep now. It stays awake again when the reason goes away.
+        case resting(AwakeRule.Reason)
+        /// It turned itself off. The text says why.
+        case failed(String)
+    }
+
+    /// Everything that ``KeepAwake`` takes from outside.
+    struct Dependencies {
+        var daemon: any AwakeControlling
+        /// How many agents work now. Nil when that is unknown.
+        var workingAgents: @Sendable () async -> Int? = { nil }
+        var condition: @Sendable () -> MacCondition = MacCondition.current
+        var turnDisplayOff: @Sendable () async -> Void = DisplaySleep.start
+        var now: @Sendable () -> Date = { Date() }
+        var sleep: @Sendable (TimeInterval) async throws -> Void = {
+            try await Task.sleep(for: .seconds($0))
+        }
+    }
+
+    nonisolated static let checkInterval: TimeInterval = 30
+    /// How often it looks for an agent that starts. People prompt an agent and then shut the
+    /// lid.
+    nonisolated static let agentInterval: TimeInterval = 5
+    /// How often it looks whether the user has allowed the daemon.
+    nonisolated static let approvalInterval: TimeInterval = 2
+    /// What each check asks of the daemon, so three checks in a row may fail.
+    nonisolated static let lease: TimeInterval = 120
+
+    public private(set) var status = Status.off
+    /// How many agents worked at the last check. Nil while the agents do not matter, and until
+    /// they were counted.
+    public private(set) var workingAgents: Int?
+
+    @ObservationIgnored private let settings: SettingsStore
+    @ObservationIgnored private let dependencies: Dependencies
+    /// The daemon keeps the Mac awake until then, unless a check renews it.
+    @ObservationIgnored private var heldUntil: Date?
+    @ObservationIgnored private var lastAgentWork: Date
+    /// The display was turned off for this shut lid.
+    @ObservationIgnored private var isDisplayOff = false
+    /// Without it, App Nap can delay the checks of an app that shows no window.
+    @ObservationIgnored private var activity: (any NSObjectProtocol)?
+    @ObservationIgnored private var checks: Task<Void, Never>?
+    @ObservationIgnored private var pause: Task<Void, Never>?
+    /// The request changed since the last check began.
+    @ObservationIgnored private var isStale = false
+
+    init(settings: SettingsStore, dependencies: Dependencies) {
+        self.settings = settings
+        self.dependencies = dependencies
+        lastAgentWork = dependencies.now()
+    }
+
+    private var request: KeepAwakeSettings { settings.settings.keepAwake }
+
+    // MARK: - The checks
+
+    /// Continues what was on when the app last ran.
+    func start() {
+        if request.isOn { checkNow() }
+    }
+
+    /// Follows a change of the user's request at once.
+    func requestDidChange(from old: KeepAwakeSettings, to new: KeepAwakeSettings) {
+        guard old != new else { return }
+        // Agents that start a minute after the switch count too.
+        if new.watchesAgents, !old.watchesAgents { lastAgentWork = dependencies.now() }
+        if !new.watchesAgents { workingAgents = nil }
+        if new.isOn, !old.isOn { status = .starting }
+        checkNow()
+    }
+
+    private func checkNow() {
+        isStale = true
+        pause?.cancel()
+        guard checks == nil else { return }
+        checks = Task {
+            while isStale || request.isOn {
+                isStale = false
+                await check()
+                if !isStale, request.isOn { await waitForNextCheck() }
+            }
+            checks = nil
+        }
+    }
+
+    private func waitForNextCheck() async {
+        let interval =
+            switch status {
+            case .needsApproval: Self.approvalInterval
+            case .resting(.agentsFinished): Self.agentInterval
+            default: Self.checkInterval
+            }
+        let pause = Task { [sleep = dependencies.sleep] in _ = try? await sleep(interval) }
+        self.pause = pause
+        await pause.value
+        self.pause = nil
+    }
+
+    private func check() async {
+        updateActivity()
+        guard request.isOn else {
+            await letSleep()
+            // A failure turns the request off, and its text stays until the next request.
+            if case .failed = status {} else { status = .off }
+            return
+        }
+        if request.watchesAgents { await countAgents() }
+        let condition = dependencies.condition()
+        let decision = AwakeRule.decide(
+            end: request.end, lastAgentWork: request.watchesAgents ? lastAgentWork : nil,
+            batteryCharge: condition.batteryCharge, isHot: condition.isHot,
+            now: dependencies.now())
+        switch decision {
+        case .stayAwake:
+            await stayAwake(condition)
+        case .maySleep(let reason):
+            await letSleep()
+            status = .resting(reason)
+        case .over:
+            settings.update { $0.keepAwake.isOn = false }
+            await letSleep()
+            status = .off
+        }
+    }
+
+    private func updateActivity() {
+        if request.isOn, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "Keep awake is on")
+        } else if !request.isOn, let ended = activity {
+            ProcessInfo.processInfo.endActivity(ended)
+            activity = nil
+        }
+    }
+
+    private func countAgents() async {
+        guard let count = await dependencies.workingAgents(), request.watchesAgents else { return }
+        workingAgents = count
+        if count > 0 { lastAgentWork = dependencies.now() }
+    }
+
+    // MARK: - The daemon
+
+    private var isHolding: Bool {
+        heldUntil.map { $0 > dependencies.now() } ?? false
+    }
+
+    private func stayAwake(_ condition: MacCondition) async {
+        // A sleeping Mac with a shut lid wakes for moments by itself. Holding on to such a
+        // moment would keep it awake in a bag. So this starts only with the lid open, and goes
+        // on with a shut lid while sleep is held off, also after a relaunch of the app.
+        guard !condition.lidCallsForSleep || condition.isSleepDisabled else { return }
+        let wasHolding = isHolding
+        do {
+            if !wasHolding, try await !isApproved() {
+                status = .needsApproval
+                return
+            }
+            try await renew(mayRegisterAgain: !wasHolding)
+        } catch {
+            Log(.app).error("The Mac could not be kept awake", error)
+            // The next checks try again while the lease still runs.
+            if !isHolding { fail(error) }
+            return
+        }
+        status = .awake
+        heldUntil = dependencies.now().addingTimeInterval(Self.lease)
+        await turnDisplayOff(lidIsShut: condition.lidCallsForSleep)
+    }
+
+    /// Whether the user has allowed the daemon. The first time, this makes macOS ask.
+    private func isApproved() async throws -> Bool {
+        let daemon = dependencies.daemon
+        if await daemon.approval() == .notRegistered { try await daemon.register() }
+        switch await daemon.approval() {
+        case .approved: return true
+        case .waiting: return false
+        case .notRegistered: throw UnavailableError()
+        }
+    }
+
+    private func renew(mayRegisterAgain: Bool) async throws {
+        let daemon = dependencies.daemon
+        do {
+            try await daemon.stayAwake(for: Self.lease)
+        } catch let error as AwakeDaemonClient.RefusedError {
+            throw error
+        } catch  where mayRegisterAgain {
+            // The daemon did not answer. After an update of the app, macOS may not start the
+            // new daemon until it is registered again.
+            Log(.app).warning("Registering the daemon again: \(error.localizedDescription)")
+            try await daemon.registerAgain()
+            try await daemon.stayAwake(for: Self.lease)
+        }
+    }
+
+    private func letSleep() async {
+        isDisplayOff = false
+        guard heldUntil != nil else { return }
+        heldUntil = nil
+        do {
+            try await dependencies.daemon.letSleep()
+        } catch {
+            // The daemon does it by itself when the lease runs out.
+            Log(.app).error("The daemon did not answer the request to let the Mac sleep", error)
+        }
+    }
+
+    /// Turns the display off once for each time that the lid shuts. macOS turns it off as part
+    /// of the sleep that is held off now.
+    private func turnDisplayOff(lidIsShut: Bool) async {
+        defer { isDisplayOff = lidIsShut }
+        if lidIsShut, !isDisplayOff { await dependencies.turnDisplayOff() }
+    }
+
+    private func fail(_ error: any Error) {
+        heldUntil = nil
+        status = .failed(error.localizedDescription)
+        settings.update { $0.keepAwake.isOn = false }
+    }
+
+    /// macOS took the registration but still does not know the daemon.
+    struct UnavailableError: Error, LocalizedError {
+        var errorDescription: String? {
+            "This copy of Claude Meter cannot keep the Mac awake. Move it to Applications first."
+        }
+    }
+}

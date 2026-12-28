@@ -18,8 +18,6 @@ and a countdown shows when each limit resets.
 ## Features
 
 - A menu-bar bolt with the energy left in your session or weekly window.
-- The number of Claude Code sessions that are working now, next to the bolt, so you see them
-  before you put your Mac to sleep.
 - A hero that names the limit closest to running out and when it resets.
 - One card per account: several Claude and Codex config dirs, with your own names and
   plan badges. Drag a Claude or Codex card to the top to choose the menu-bar account.
@@ -31,8 +29,7 @@ and a countdown shows when each limit resets.
 
 Usage refreshes every five minutes while the display is awake, or every 15 minutes in Low
 Power Mode or when the Mac runs hot, and when you open the popover if the data is more than
-a minute old. The number of working sessions updates every 30 seconds. Nothing runs while the
-display sleeps.
+a minute old. Nothing runs while the display sleeps.
 
 ## Privacy
 

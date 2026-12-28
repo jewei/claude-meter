@@ -24,8 +24,6 @@ public struct PresentationContext: Sendable {
     /// scheduler sets it from the cadence (``RefreshScheduler/staleAfter(at:)``): 900 s
     /// normally, longer under strain.
     public var staleAfter: TimeInterval
-    /// How many agents work on this Mac now (``RunningAgentsMonitor``).
-    public var runningAgents: Int
 
     public init(
         settings: Settings,
@@ -37,8 +35,7 @@ public struct PresentationContext: Sendable {
         now: Date,
         calendar: Calendar = .current,
         isUpdateAvailable: Bool = false,
-        staleAfter: TimeInterval = RefreshScheduler.staleAfter,
-        runningAgents: Int = 0
+        staleAfter: TimeInterval = RefreshScheduler.staleAfter
     ) {
         self.settings = settings
         self.readings = readings
@@ -50,7 +47,6 @@ public struct PresentationContext: Sendable {
         self.calendar = calendar
         self.isUpdateAvailable = isUpdateAvailable
         self.staleAfter = staleAfter
-        self.runningAgents = runningAgents
     }
 
     public var thresholds: Thresholds { settings.appearance.thresholds }

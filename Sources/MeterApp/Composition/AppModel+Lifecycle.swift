@@ -20,7 +20,6 @@ extension AppModel {
         }
         let configuration = Self.refreshConfiguration(settings.settings)
         scheduler?.update(configuration)
-        agents?.setOn(Self.countsRunningAgents(settings.settings))
         // A refresh reconciles first. When no request may go out (paused, before onboarding,
         // or with the display asleep), still drop saved accounts whose login or folder is
         // gone, from local reads only.
@@ -40,14 +39,6 @@ extension AppModel {
             enabledProviders: settings.enabledProviders)
     }
 
-    /// The menu bar counts running agents while refreshing runs, Claude is in use, and the
-    /// setting is on. Only Claude Code reports its running sessions.
-    static func countsRunningAgents(_ settings: Settings) -> Bool {
-        let configuration = refreshConfiguration(settings)
-        return configuration.isActive && configuration.enabledProviders.contains(.claude)
-            && settings.appearance.showsRunningAgents
-    }
-
     /// Applies a saved settings change to the services that depend on it.
     func settingsDidChange(from old: Settings, to new: Settings) {
         if old.writesLogFile != new.writesLogFile {
@@ -65,7 +56,6 @@ extension AppModel {
         if configuration != Self.refreshConfiguration(old) {
             scheduler?.update(configuration)
         }
-        agents?.setOn(Self.countsRunningAgents(new))
         if old.claude.connection != new.claude.connection
             || old.claude.extraDirectories != new.claude.extraDirectories
             || old.claude.disabledAccounts != new.claude.disabledAccounts

@@ -21,7 +21,6 @@ import Testing
         ]
         settings.cards.expanded = [.account(.grok, .default)]
         settings.appearance.thresholds = Thresholds(warning: 70, critical: 90)
-        settings.appearance.showsRunningAgents = false
         #expect(SettingsCodec.decode(SettingsCodec.encode(settings)) == settings)
     }
 

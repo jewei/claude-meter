@@ -23,19 +23,17 @@ public final class AppModel {
     public let alerts: AlertCenter
 
     @ObservationIgnored let scheduler: RefreshScheduler?
-    @ObservationIgnored let agents: RunningAgentsMonitor?
     @ObservationIgnored let providers: LiveProviders?
 
     init(
         settings: SettingsStore, usage: UsageStore, scheduler: RefreshScheduler?,
-        agents: RunningAgentsMonitor? = nil, updater: any Updater, logFile: LogFile,
-        providers: LiveProviders? = nil, notifications: (any NotificationPosting)? = nil,
+        updater: any Updater, logFile: LogFile, providers: LiveProviders? = nil,
+        notifications: (any NotificationPosting)? = nil,
         alertLimits: AlertCenter.Limits = AlertCenter.Limits()
     ) {
         self.settings = settings
         self.usage = usage
         self.scheduler = scheduler
-        self.agents = agents
         self.updater = updater
         self.logFile = logFile
         self.providers = providers
@@ -88,8 +86,7 @@ public final class AppModel {
         let context = PresentationContext(
             settings: settings.settings, readings: usage.readings,
             refreshing: usage.refreshing, restored: usage.restored, now: now, calendar: .current,
-            staleAfter: scheduler?.staleAfter(at: now) ?? RefreshScheduler.staleAfter,
-            runningAgents: agents?.count ?? 0)
+            staleAfter: scheduler?.staleAfter(at: now) ?? RefreshScheduler.staleAfter)
         return MenuBarModel(context)
     }
 

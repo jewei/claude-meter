@@ -1,8 +1,8 @@
 import Foundation
 import MeterDomain
 
-/// What the status item shows: an icon, an optional badge, an optional number, an optional
-/// count of running agents, and one spoken summary for VoiceOver.
+/// What the status item shows: an icon, an optional badge, an optional number, and one spoken
+/// summary for VoiceOver.
 public struct MenuBarModel: Equatable, Sendable {
     public enum Icon: Equatable, Sendable {
         /// The bolt with its badge. Without a badge, it is both a current reading and the calm
@@ -26,9 +26,6 @@ public struct MenuBarModel: Equatable, Sendable {
     /// `99% 5h`, `73% 7d`, or `99% 5h · 73% 7d`; without the window labels, `99%` or
     /// `99% · 73%`. Nil when paused or stale.
     public let text: String?
-    /// How many agents work now. Nil when none do, while paused or not set up, and while the
-    /// first reading loads, because the loading arrow turns the whole label (`MenuBarImage`).
-    public let runningAgents: Int?
     /// Paused or not set up yet: the whole item is dimmed.
     public let isDimmed: Bool
     public let accessibilityLabel: String
@@ -60,21 +57,11 @@ public struct MenuBarModel: Equatable, Sendable {
         text =
             isPaused || meter.isStale || parts.isEmpty
             ? nil : parts.map(\.short).joined(separator: " · ")
-        let runningAgents =
-            isPaused || icon == .loading || context.runningAgents == 0
-            ? nil : context.runningAgents
-        self.runningAgents = runningAgents
-        let summary =
+        accessibilityLabel =
             isSetUp
             ? Self.summary(
                 meter: meter, parts: parts, isPaused: isPaused, showsUsed: context.showsUsed)
             : "Claude Meter. Not set up."
-        accessibilityLabel =
-            switch runningAgents {
-            case nil: summary
-            case 1: "\(summary) 1 agent running."
-            case .some(let count): "\(summary) \(count) agents running."
-            }
     }
 
     private struct Part {

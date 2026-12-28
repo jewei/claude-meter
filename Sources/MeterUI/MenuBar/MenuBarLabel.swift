@@ -2,13 +2,12 @@ import MeterApp
 import MeterDomain
 import SwiftUI
 
-/// The status item content: the icon with its badge, the compact number, then the count of
-/// running agents.
+/// The status item content: the icon with its badge, then the compact number.
 ///
-/// The status item draws it in two layers (``MenuBarImage``): the ink (icon, numbers, and
-/// stale dot) as a template, and the red "0" pill in its real colors. Each layer keeps the
-/// layout of the whole label, so the layers line up. The whole label is hidden from
-/// accessibility; the status button speaks ``MenuBarModel/accessibilityLabel``.
+/// The status item draws it in two layers (``MenuBarImage``): the ink (icon, number, and stale
+/// dot) as a template, and the red "0" pill in its real colors. Each layer keeps the layout of the whole label,
+/// so the layers line up. The whole label is hidden from accessibility; the status button
+/// speaks ``MenuBarModel/accessibilityLabel``.
 struct MenuBarLabel: View {
     /// The parts of the label that one drawing shows.
     enum Layer {
@@ -29,17 +28,11 @@ struct MenuBarLabel: View {
         HStack(spacing: 4) {
             icon
             if let text = model.text {
-                number(text)
-            }
-            if let agents = model.runningAgents {
-                HStack(spacing: 2) {
-                    Image(systemName: "figure.run")
-                        .font(.system(size: 12, weight: .bold))
-                        .opacity(inkOpacity)
-                    number(agents.formatted())
-                }
-                // Keeps the count apart from the quota numbers.
-                .padding(.leading, 2)
+                Text(text)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .opacity(inkOpacity)
             }
         }
         // Dimmed is the system's secondary label color, which stays readable on every menu
@@ -47,14 +40,6 @@ struct MenuBarLabel: View {
         .foregroundStyle(model.isDimmed ? .secondary : .primary)
         .fixedSize()
         .accessibilityHidden(true)
-    }
-
-    private func number(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 12, weight: .bold, design: .rounded))
-            .monospacedDigit()
-            .lineLimit(1)
-            .opacity(inkOpacity)
     }
 
     @ViewBuilder private var icon: some View {

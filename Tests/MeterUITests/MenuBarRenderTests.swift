@@ -28,8 +28,7 @@ import Testing
 
     private func model(
         _ account: AccountUsage?, refreshing: Set<ProviderID> = [],
-        failed: Bool = false, runningAgents: Int = 0,
-        configure: (inout MeterApp.Settings) -> Void = { _ in }
+        failed: Bool = false, configure: (inout MeterApp.Settings) -> Void = { _ in }
     ) -> MenuBarModel {
         var settings = MeterApp.Settings.preview
         configure(&settings)
@@ -42,8 +41,7 @@ import Testing
         }
         return MenuBarModel(
             PresentationContext(
-                settings: settings, readings: readings, refreshing: refreshing, now: now,
-                runningAgents: runningAgents))
+                settings: settings, readings: readings, refreshing: refreshing, now: now))
     }
 
     @Test func everyState() {
@@ -61,16 +59,6 @@ import Testing
                 model(account(session: 1, weekly: 27)) { $0.appearance.menuBarWindow = .both }
             ),
             ("used", model(account(session: 20)) { $0.appearance.meterMode = .used }),
-            ("agents", model(account(session: 20), runningAgents: 3)),
-            (
-                "both-agents",
-                model(account(session: 1, weekly: 27), runningAgents: 12) {
-                    $0.appearance.menuBarWindow = .both
-                }
-            ),
-            ("tapped-out-agents", model(account(session: 100), runningAgents: 1)),
-            ("stale-agents", model(account(session: 20, age: 3_600), runningAgents: 2)),
-            ("error-agents", model(nil, failed: true, runningAgents: 2)),
         ]
         Snapshot.render("menubar", background: .clear) {
             MenuBarStrip(states: states)

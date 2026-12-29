@@ -17,10 +17,10 @@ are in the `v3.1.3` tag.
 - Keep awake: a card at the top of the popover keeps your Mac awake for 30 minutes to 4 hours,
   until a time of day, or while Claude Code agents work, also with the lid shut. With **Sleep
   sooner if agents finish**, your Mac may sleep before the end time, 10 minutes after the last
-  agent. A cup in the menu bar shows that your Mac is kept awake. A shut lid turns the display
-  off and locks the screen. It lets go when the battery is at 20% and does not charge, or when
-  the Mac runs hot. macOS asks for your permission once, for the small background process that
-  this needs.
+  agent. A cup in the menu bar shows that your Mac is kept awake. When you shut the lid, the
+  display turns off, and the screen locks as set in System Settings. It lets go when the battery
+  is at 20% and does not charge, or when the Mac runs hot. macOS asks for your permission once,
+  for the small background process that this needs.
 
 ## [4.4.2] - 2026-12-10
 

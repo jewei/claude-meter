@@ -52,12 +52,12 @@ popover, prevents that, also on battery and without a display.
 
 Agents still need the internet, so share your phone's connection before you leave your Wi-Fi.
 
-macOS asks for your permission once, because only a root process can hold off sleep with the
-lid shut also when you plug in or unplug the power or a display. That process is a small
-daemon inside the app. It takes requests only from Claude Meter, does nothing but turn
-`pmset disablesleep` on and off, and turns it off within two minutes after Claude Meter quits.
-While it is on, **Sleep** in the Apple menu does nothing. If your Mac ever stays awake when it
-should not, run `sudo pmset -a disablesleep 0`.
+macOS asks for your permission once, because only a root process can keep a shut Mac awake
+when you plug in or unplug the power or a display. That process is a small daemon inside the
+app. It takes requests only from Claude Meter, does nothing but turn `pmset disablesleep` on
+and off, and turns it off within two minutes after Claude Meter quits. While it is on, **Sleep**
+in the Apple menu does nothing. If your Mac ever stays awake when it should not, run
+`sudo pmset -a disablesleep 0`.
 
 ## Privacy
 

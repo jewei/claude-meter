@@ -7,8 +7,8 @@ import Observation
 /// lid shut.
 ///
 /// While it is on, it checks at least every 30 s, also while the display sleeps, and renews a
-/// short lease with the root daemon. A quit or a crash needs no cleanup: the lease runs out, and the
-/// daemon lets the Mac sleep.
+/// short lease with the root daemon. A quit or a crash needs no cleanup: the lease runs out, and
+/// the daemon lets the Mac sleep.
 @MainActor @Observable
 public final class KeepAwake {
     public enum Status: Equatable, Sendable {

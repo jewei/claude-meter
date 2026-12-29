@@ -5,9 +5,9 @@ import SwiftUI
 /// The status item content: the icon with its badge, the compact number, and the cup.
 ///
 /// The status item draws it in two layers (``MenuBarImage``): the ink (icon, number, cup, and
-/// stale dot) as a template, and the red "0" pill in its real colors. Each layer keeps the layout of the whole label,
-/// so the layers line up. The whole label is hidden from accessibility; the status button
-/// speaks ``MenuBarModel/accessibilityLabel``.
+/// stale dot) as a template, and the red "0" pill in its real colors. Each layer keeps the
+/// layout of the whole label, so the layers line up. The whole label is hidden from
+/// accessibility; the status button speaks ``MenuBarModel/accessibilityLabel``.
 struct MenuBarLabel: View {
     /// The parts of the label that one drawing shows.
     enum Layer {

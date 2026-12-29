@@ -87,10 +87,16 @@ Do these steps once on each Mac that makes releases.
 
    For a release that changes **Keep awake** or its root daemon (`Sources/AwakeDaemon`), put
    the candidate in `/Applications`, turn **Keep awake** on, and allow it in System Settings.
-   Unplug the power adapter and the displays, and shut the lid for a few minutes. After that,
-   `pmset -g log | grep "Clamshell Sleep"` must show no new line. Then select **Stop**, and
-   `pmset -g | grep SleepDisabled` must show 0. Tests cannot start a root daemon, so this is
-   the only check that the Mac stays awake.
+   Tests cannot start a root daemon or shut the lid, so only these steps show that it works:
+
+   1. Run `caffeinate -dims -t 7200 &`. Agents and other apps hold the Mac and its display on in
+      the same way.
+   2. Connect power and an external display, shut the lid, and select **30m**. Unplug both.
+   3. Open the lid after 40 minutes. The screen must be locked.
+   4. Read `pmset -g log | grep -E "Entering Sleep|Display is turned"`. The display must turn off
+      within a minute after step 2. The Mac must sleep only when the 30 minutes are over, with
+      the reason `Software Sleep`.
+   5. `ioreg -rn IOPMrootDomain -d1 | grep SleepDisabled` must show `No`.
 
    The candidate is a Release build with the installed app's identity: it uses the same
    settings and Keychain items. At its first fetch it deletes the 3.x manual Claude login,

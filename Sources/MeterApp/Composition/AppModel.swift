@@ -93,7 +93,7 @@ public final class AppModel {
             settings: settings.settings, readings: usage.readings,
             refreshing: usage.refreshing, restored: usage.restored, now: now, calendar: .current,
             staleAfter: scheduler?.staleAfter(at: now) ?? RefreshScheduler.staleAfter)
-        return MenuBarModel(context)
+        return MenuBarModel(context, isKeptAwake: keepAwake.status == .awake)
     }
 
     public func popoverModel(at now: Date) -> PopoverModel {

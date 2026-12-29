@@ -40,6 +40,21 @@ import Testing
         #expect(narrow.ink.size.width > 10)
     }
 
+    @Test func theCupMakesRoomForItself() throws {
+        func width(_ refreshing: Set<ProviderID> = [], isKeptAwake: Bool) throws -> CGFloat {
+            let context = PresentationContext(
+                settings: .preview, readings: [:], refreshing: refreshing, now: Date())
+            let label = MenuBarLabel(model: MenuBarModel(context, isKeptAwake: isKeptAwake))
+            // The arrow is cached for each padding. No other test uses this one.
+            let image = MenuBarImage.make(label, padding: 6, height: 22, scales: [1])
+            return try #require(image).ink.size.width
+        }
+        let withCup = try width(isKeptAwake: true)
+        #expect(try width(isKeptAwake: false) + 10 < withCup)
+        // The loading arrow turns the whole image, so the cup waits until it is gone.
+        #expect(try width([.claude], isKeptAwake: true) + 10 < withCup)
+    }
+
     /// The system dims a template on an inactive display as much as the other items.
     @Test func inkIsATemplateAndThePillLinesUp() throws {
         let image = try #require(image(model(session: 100)))

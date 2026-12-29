@@ -340,6 +340,22 @@ import Testing
                 == "Claude Meter. Claude. Session 15 percent left. Overall quota warning.")
     }
 
+    @Test func aCupShowsThatTheMacIsKeptAwake() {
+        let settings = Fixture.settings()
+        let readings = [
+            ProviderID.claude: Fixture.current(
+                Fixture.usage(.claude, Fixture.account("a", session: 85, weekly: 10)))
+        ]
+        let context = Fixture.context(settings, readings: readings)
+        #expect(!MenuBarModel(context).showsCup)
+        let awake = MenuBarModel(context, isKeptAwake: true)
+        #expect(awake.showsCup)
+        #expect(awake.text == MenuBarModel(context).text)
+        #expect(
+            awake.accessibilityLabel
+                == MenuBarModel(context).accessibilityLabel + " Keeping the Mac awake.")
+    }
+
     @Test func loadingAndErrorIcons() {
         let settings = Fixture.settings()
         let loading = MenuBarModel(Fixture.context(settings, readings: [:], refreshing: [.claude]))

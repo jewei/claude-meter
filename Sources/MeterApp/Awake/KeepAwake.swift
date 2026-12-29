@@ -7,8 +7,8 @@ import Observation
 /// lid shut.
 ///
 /// While it is on, it checks at least every 30 s, also while the display sleeps, and renews a
-/// short lease with the root daemon. A quit or a crash needs no cleanup: the lease runs out, and the
-/// daemon lets the Mac sleep.
+/// short lease with the root daemon. A quit or a crash needs no cleanup: the lease runs out, and
+/// the daemon lets the Mac sleep.
 @MainActor @Observable
 public final class KeepAwake {
     public enum Status: Equatable, Sendable {
@@ -29,6 +29,8 @@ public final class KeepAwake {
         /// How many agents work now. Nil when that is unknown.
         var workingAgents: @Sendable () async -> Int? = { nil }
         var condition: @Sendable () -> MacCondition = MacCondition.current
+        /// One element each time the lid or the power adapter changes.
+        var lidChanges: @Sendable () -> AsyncStream<Void> = LidMonitor.changes
         var turnDisplayOff: @Sendable () async -> Void = DisplaySleep.start
         var now: @Sendable () -> Date = { Date() }
         var sleep: @Sendable (TimeInterval) async throws -> Void = {
@@ -42,8 +44,13 @@ public final class KeepAwake {
     nonisolated static let agentInterval: TimeInterval = 5
     /// How often it looks whether the user has allowed the daemon.
     nonisolated static let approvalInterval: TimeInterval = 2
+    /// How long it waits after the lid shuts. macOS ignores a request to turn the display off
+    /// while it still handles the lid.
+    nonisolated static let lidDelay: TimeInterval = 1
     /// What each check asks of the daemon, so three checks in a row may fail.
     nonisolated static let lease: TimeInterval = 120
+    /// Nobody uses the Mac from another computer any more when there was no input for this long.
+    nonisolated static let remoteIdleTime: TimeInterval = 5 * 60
 
     public private(set) var status = Status.off
     /// How many agents worked at the last check. Nil while the agents do not matter, and until
@@ -55,10 +62,11 @@ public final class KeepAwake {
     /// The daemon keeps the Mac awake until then, unless a check renews it.
     @ObservationIgnored private var heldUntil: Date?
     @ObservationIgnored private var lastAgentWork: Date
-    /// The display was turned off for this shut lid.
-    @ObservationIgnored private var isDisplayOff = false
+    /// When the display was last turned off for this shut lid.
+    @ObservationIgnored private var displayOffAt: Date?
     /// Without it, App Nap can delay the checks of an app that shows no window.
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
+    @ObservationIgnored private var lidWatch: Task<Void, Never>?
     @ObservationIgnored private var checks: Task<Void, Never>?
     @ObservationIgnored private var pause: Task<Void, Never>?
     /// The request changed since the last check began.
@@ -118,6 +126,7 @@ public final class KeepAwake {
 
     private func check() async {
         updateActivity()
+        updateLidWatch()
         guard request.isOn else {
             await letSleep()
             // A failure turns the request off, and its text stays until the next request.
@@ -153,6 +162,21 @@ public final class KeepAwake {
         }
     }
 
+    private func updateLidWatch() {
+        if request.isOn, lidWatch == nil {
+            lidWatch = Task { [weak self, dependencies] in
+                for await _ in dependencies.lidChanges() {
+                    try? await dependencies.sleep(Self.lidDelay)
+                    guard !Task.isCancelled else { return }
+                    self?.checkNow()
+                }
+            }
+        } else if !request.isOn {
+            lidWatch?.cancel()
+            lidWatch = nil
+        }
+    }
+
     private func countAgents() async {
         guard let count = await dependencies.workingAgents(), request.watchesAgents else { return }
         workingAgents = count
@@ -185,7 +209,7 @@ public final class KeepAwake {
         }
         status = .awake
         heldUntil = dependencies.now().addingTimeInterval(Self.lease)
-        await turnDisplayOff(lidIsShut: condition.lidCallsForSleep)
+        await turnDisplayOff(condition)
     }
 
     /// Whether the user has allowed the daemon. The first time, this makes macOS ask.
@@ -215,7 +239,7 @@ public final class KeepAwake {
     }
 
     private func letSleep() async {
-        isDisplayOff = false
+        displayOffAt = nil
         guard heldUntil != nil else { return }
         heldUntil = nil
         do {
@@ -226,11 +250,25 @@ public final class KeepAwake {
         }
     }
 
-    /// Turns the display off once for each time that the lid shuts. macOS turns it off as part
-    /// of the sleep that is held off now.
-    private func turnDisplayOff(lidIsShut: Bool) async {
-        defer { isDisplayOff = lidIsShut }
-        if lidIsShut, !isDisplayOff { await dependencies.turnDisplayOff() }
+    /// Turns the display off when the lid shuts, which also locks the screen. macOS does both as
+    /// part of the sleep that is held off now.
+    ///
+    /// The request can fail, and another app or a message can turn the display on again. So a
+    /// display that is on goes off again. Input since then means that somebody uses the Mac from
+    /// another computer, and needs the display.
+    private func turnDisplayOff(_ condition: MacCondition) async {
+        guard condition.hidesDisplays else {
+            displayOffAt = nil
+            return
+        }
+        let now = dependencies.now()
+        if let displayOffAt {
+            let hadInput = condition.idleTime < now.timeIntervalSince(displayOffAt)
+            let isInUse = hadInput && condition.idleTime < Self.remoteIdleTime
+            guard condition.isDisplayOn, !isInUse else { return }
+        }
+        displayOffAt = now
+        await dependencies.turnDisplayOff()
     }
 
     private func fail(_ error: any Error) {

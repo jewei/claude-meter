@@ -9,12 +9,16 @@ final class AwakeLease {
     /// The most seconds that one request can ask for. A daemon that starts and finds its own
     /// mark also waits this long for the app before it turns the switch off.
     static let longest: Double = 300
+    /// How long it keeps asking a Mac with a shut lid to sleep.
+    static let askingTime: Duration = .seconds(30)
 
     private enum State {
         case ended
         /// `isOurs` is false when the user or another app had turned the switch on. The lease
         /// then never turns it off.
         case running(until: Instant, isOurs: Bool)
+        /// The switch is off again. The lid is shut, but the Mac did not sleep yet.
+        case fallingAsleep(until: Instant)
     }
 
     private let mac: any SleepSwitching
@@ -26,8 +30,9 @@ final class AwakeLease {
         state = mac.isMarked ? .running(until: now + .seconds(Self.longest), isOurs: true) : .ended
     }
 
+    /// The daemon is still needed.
     var isRunning: Bool {
-        if case .running = state { true } else { false }
+        if case .ended = state { false } else { true }
     }
 
     /// Keeps the Mac awake for `seconds` from `now`. Returns whether macOS accepted it.
@@ -49,9 +54,17 @@ final class AwakeLease {
         return accepted
     }
 
-    /// Ends the lease when its time is over.
+    /// Ends the lease when its time is over, and then sees a Mac with a shut lid off to sleep.
     func check(now: Instant) {
-        if case .running(let end, _) = state, end <= now { _ = finish(now: now) }
+        switch state {
+        case .running(let end, _) where end <= now:
+            _ = finish(now: now)
+        case .fallingAsleep(let end):
+            // This also ends after the sleep: the clock runs on while the Mac sleeps.
+            if end > now, mac.lidCallsForSleep { mac.sleepNow() } else { state = .ended }
+        case .running, .ended:
+            break
+        }
     }
 
     /// Lets the Mac sleep again. Returns whether macOS accepted it; if not, the next check
@@ -59,18 +72,21 @@ final class AwakeLease {
     ///
     /// macOS decides about sleep at the moment the lid shuts. While the switch was on it
     /// decided to stay awake, and it does not decide again. So a Mac whose lid is shut goes to
-    /// sleep here, unless `sleepsWithLid` is false.
+    /// sleep here, unless `sleepsWithLid` is false. The kernel can refuse the first request,
+    /// because it follows the switch a moment after it shows the new value.
     func finish(sleepsWithLid: Bool = true, now: Instant) -> Bool {
         guard case .running(_, let isOurs) = state else { return true }
-        if isOurs {
-            guard mac.turn(on: false) else {
-                state = .running(until: now, isOurs: true)
-                return false
-            }
-            mac.removeMark()
-            if sleepsWithLid, mac.lidCallsForSleep { mac.sleepNow() }
-        }
         state = .ended
+        guard isOurs else { return true }
+        guard mac.turn(on: false) else {
+            state = .running(until: now, isOurs: true)
+            return false
+        }
+        mac.removeMark()
+        if sleepsWithLid, mac.lidCallsForSleep {
+            mac.sleepNow()
+            state = .fallingAsleep(until: now + Self.askingTime)
+        }
         return true
     }
 }

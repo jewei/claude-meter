@@ -14,6 +14,7 @@ import Testing
     private let mac = Locked(MacCondition())
     private let agents = Locked<Int?>(0)
     private let displayOffs = Locked(0)
+    private let lid = AsyncStream.makeStream(of: Void.self)
     private let settings = SettingsStore(store: MemoryStore())
 
     private func makeKeepAwake() -> KeepAwake {
@@ -26,6 +27,7 @@ import Testing
                     condition.isSleepDisabled = daemon.isOn
                     return condition
                 },
+                lidChanges: { [lid] in lid.stream },
                 turnDisplayOff: { [displayOffs] in displayOffs.withLock { $0 += 1 } },
                 now: { [clock] in clock.now }, sleep: timer.sleep))
         settings.onChange = { old, new in
@@ -249,21 +251,100 @@ import Testing
         #expect(daemon.calls == [.stayAwake])
     }
 
+    /// Shuts the lid of a Mac without another display, or opens it.
+    private func setLid(shut: Bool) {
+        mac.withLock {
+            $0.lidCallsForSleep = shut
+            $0.hidesDisplays = shut
+        }
+    }
+
     @Test func aShutLidOnlyTurnsTheDisplayOff() async {
         let awake = makeKeepAwake()
         await turnOn(awake)
         #expect(displayOffs.value == 0)
-        mac.withLock { $0.lidCallsForSleep = true }
+        setLid(shut: true)
         await check()
+        mac.withLock {
+            $0.isDisplayOn = false
+            $0.idleTime = 3_600
+        }
         await check()
         #expect(awake.status == .awake)
         #expect(displayOffs.value == 1)
-        mac.withLock { $0.lidCallsForSleep = false }
+        setLid(shut: false)
         await check()
-        mac.withLock { $0.lidCallsForSleep = true }
+        setLid(shut: true)
         await check()
         #expect(displayOffs.value == 2)
         #expect(!daemon.calls.contains(.letSleep))
+    }
+
+    /// The screen locks with the display, so nobody can wait for the next check.
+    @Test func aShutLidTurnsTheDisplayOffAtOnce() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        setLid(shut: true)
+        await waits(1) { lid.continuation.yield() }
+        #expect(timer.intervals.last == 1)
+        #expect(displayOffs.value == 0)
+        await waits(1) { timer.fire(1) }
+        #expect(timer.intervals.last == 30)
+        #expect(displayOffs.value == 1)
+    }
+
+    /// Other apps can keep the display on, and a message can wake it.
+    @Test func aDisplayThatIsOnUnderAShutLidGoesOffAgain() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        setLid(shut: true)
+        // The last input was 5 s before the lid shut.
+        mac.withLock { $0.idleTime = 5 }
+        await check()
+        mac.withLock { $0.idleTime = 35 }
+        await check()
+        mac.withLock { $0.idleTime = 65 }
+        await check()
+        #expect(displayOffs.value == 3)
+    }
+
+    /// Somebody works on it from another computer, and reads for a while.
+    @Test func aDisplayInUseStaysOnUnderAShutLid() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        setLid(shut: true)
+        await check()
+        await check(after: 900)
+        mac.withLock { $0.idleTime = 299 }
+        await check(after: 900)
+        #expect(displayOffs.value == 1)
+        mac.withLock { $0.idleTime = 300 }
+        await check()
+        #expect(displayOffs.value == 2)
+    }
+
+    @Test func anExternalDisplayStaysOn() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        mac.withLock {
+            $0.lidCallsForSleep = true
+            $0.idleTime = 3_600
+        }
+        await check()
+        #expect(awake.status == .awake)
+        #expect(displayOffs.value == 0)
+    }
+
+    @Test func nothingFollowsTheLidWhileItIsOff() async {
+        let hasEnded = Locked(false)
+        lid.continuation.onTermination = { _ in hasEnded.withLock { $0 = true } }
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        await check()
+        #expect(!hasEnded.value)
+        settings.update { $0.keepAwake.isOn = false }
+        #expect(await turnsOff(awake))
+        #expect(await waitUntil { hasEnded.value })
     }
 
     // MARK: - Agents

@@ -9,8 +9,8 @@ import Foundation
     /// replaces the time of the one before. Replies whether macOS accepted it.
     func stayAwake(seconds: Double, reply: @escaping @Sendable (Bool) -> Void)
 
-    /// Lets the Mac sleep again. A Mac with its lid shut sleeps at once, unless it runs on an
-    /// external display. Replies whether macOS accepted it.
+    /// Lets the Mac sleep again. A Mac with its lid shut sleeps at once, unless it runs on power
+    /// and an external display. Replies whether macOS accepted it.
     func letSleep(reply: @escaping @Sendable (Bool) -> Void)
 }
 

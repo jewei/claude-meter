@@ -28,7 +28,8 @@ import Testing
 
     private func model(
         _ account: AccountUsage?, refreshing: Set<ProviderID> = [],
-        failed: Bool = false, configure: (inout MeterApp.Settings) -> Void = { _ in }
+        failed: Bool = false, isKeptAwake: Bool = false,
+        configure: (inout MeterApp.Settings) -> Void = { _ in }
     ) -> MenuBarModel {
         var settings = MeterApp.Settings.preview
         configure(&settings)
@@ -41,7 +42,8 @@ import Testing
         }
         return MenuBarModel(
             PresentationContext(
-                settings: settings, readings: readings, refreshing: refreshing, now: now))
+                settings: settings, readings: readings, refreshing: refreshing, now: now),
+            isKeptAwake: isKeptAwake)
     }
 
     @Test func everyState() {
@@ -59,6 +61,10 @@ import Testing
                 model(account(session: 1, weekly: 27)) { $0.appearance.menuBarWindow = .both }
             ),
             ("used", model(account(session: 20)) { $0.appearance.meterMode = .used }),
+            ("kept-awake", model(account(session: 20), isKeptAwake: true)),
+            ("kept-awake-0", model(account(session: 100), isKeptAwake: true)),
+            ("kept-awake-stale", model(account(session: 20, age: 3_600), isKeptAwake: true)),
+            ("kept-awake-paused", model(nil, isKeptAwake: true) { $0.isPaused = true }),
         ]
         Snapshot.render("menubar", background: .clear) {
             MenuBarStrip(states: states)

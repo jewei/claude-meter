@@ -11,7 +11,7 @@ final class FakeSwitch: SleepSwitching, @unchecked Sendable {
 
     var isOn = false
     var isMarked = false
-    var lidCallsForSleep = false
+    var lid = Lid()
     var actions: [Action] = []
 
     var canMark = true

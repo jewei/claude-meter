@@ -55,6 +55,11 @@ import Testing
             request.end = .reference(.hours(2))
             request.sleepsWithAgents = true
         }
+        render("unplugged", status: .resting(.unplugged)) { request in
+            request.isOn = true
+            request.end = .reference(.hours(2))
+        }
+        render("weak-charger", status: .resting(.lowBattery)) { $0.isOn = true }
         render("hot", status: .resting(.heat)) { $0.isOn = true }
     }
 }

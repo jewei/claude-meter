@@ -4,7 +4,7 @@ import MeterPlatform
 import Observation
 
 /// Keeps the Mac awake for as long as the user asked (``KeepAwakeSettings``), also with the
-/// lid shut.
+/// lid shut, but only while it is plugged in.
 ///
 /// While it is on, it checks at least every 30 s, also while the display sleeps, and renews a
 /// short lease with the root daemon. A quit or a crash needs no cleanup: the lease runs out, and
@@ -28,7 +28,8 @@ public final class KeepAwake {
         var daemon: any AwakeControlling
         /// How many agents work now. Nil when that is unknown.
         var workingAgents: @Sendable () async -> Int? = { nil }
-        var condition: @Sendable () -> MacCondition = MacCondition.current
+        /// Takes the reading before this one.
+        var condition: @Sendable (MacCondition) -> MacCondition = MacCondition.current(after:)
         /// One element each time the lid or the power adapter changes.
         var lidChanges: @Sendable () -> AsyncStream<Void> = LidMonitor.changes
         var turnDisplayOff: @Sendable () async -> Void = DisplaySleep.start
@@ -62,6 +63,8 @@ public final class KeepAwake {
     /// The daemon keeps the Mac awake until then, unless a check renews it.
     @ObservationIgnored private var heldUntil: Date?
     @ObservationIgnored private var lastAgentWork: Date
+    /// The Mac at the last check.
+    @ObservationIgnored private var condition = MacCondition()
     /// When the display was last turned off for this shut lid.
     @ObservationIgnored private var displayOffAt: Date?
     /// Without it, App Nap can delay the checks of an app that shows no window.
@@ -134,14 +137,14 @@ public final class KeepAwake {
             return
         }
         if request.watchesAgents { await countAgents() }
-        let condition = dependencies.condition()
+        condition = dependencies.condition(condition)
         let decision = AwakeRule.decide(
             end: request.end, lastAgentWork: request.watchesAgents ? lastAgentWork : nil,
-            batteryCharge: condition.batteryCharge, isHot: condition.isHot,
-            now: dependencies.now())
+            isOnBattery: condition.isOnBattery, batteryCharge: condition.batteryCharge,
+            isHot: condition.isHot, now: dependencies.now())
         switch decision {
         case .stayAwake:
-            await stayAwake(condition)
+            await stayAwake()
         case .maySleep(let reason):
             await letSleep()
             status = .resting(reason)
@@ -189,11 +192,10 @@ public final class KeepAwake {
         heldUntil.map { $0 > dependencies.now() } ?? false
     }
 
-    private func stayAwake(_ condition: MacCondition) async {
-        // A sleeping Mac with a shut lid wakes for moments by itself. Holding on to such a
-        // moment would keep it awake in a bag. So this starts only with the lid open, and goes
-        // on with a shut lid while sleep is held off, also after a relaunch of the app.
-        guard !condition.lidCallsForSleep || condition.isSleepDisabled else { return }
+    private func stayAwake() async {
+        // A sleeping Mac wakes for moments by itself, also when its charger is plugged in. This
+        // keeps a Mac awake, but it never wakes one. A Mac whose sleep is held off is awake.
+        guard !condition.isDarkWake || condition.isSleepDisabled else { return }
         let wasHolding = isHolding
         do {
             if !wasHolding, try await !isApproved() {
@@ -209,7 +211,7 @@ public final class KeepAwake {
         }
         status = .awake
         heldUntil = dependencies.now().addingTimeInterval(Self.lease)
-        await turnDisplayOff(condition)
+        await turnDisplayOff()
     }
 
     /// Whether the user has allowed the daemon. The first time, this makes macOS ask.
@@ -256,7 +258,7 @@ public final class KeepAwake {
     /// The request can fail, and another app or a message can turn the display on again. So a
     /// display that is on goes off again. Input since then means that somebody uses the Mac from
     /// another computer, and needs the display.
-    private func turnDisplayOff(_ condition: MacCondition) async {
+    private func turnDisplayOff() async {
         guard condition.hidesDisplays else {
             displayOffAt = nil
             return

@@ -77,8 +77,9 @@ import Testing
 
     @Test func saysWhyTheMacMaySleep() {
         for (reason, text) in [
+            (.unplugged, "Plug in your Mac to keep it awake."),
             (.agentsFinished, "No agent has worked for 10 minutes."),
-            (.lowBattery, "The battery is at 20% or less."),
+            (.lowBattery, "Your charger is too weak: the battery is at 20% or less."),
             (.heat, "It is too hot to stay awake."),
         ] as [(AwakeRule.Reason, String)] {
             let model = model(.resting(reason)) {

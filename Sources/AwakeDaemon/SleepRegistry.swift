@@ -1,11 +1,19 @@
 import Foundation
 import IOKit
 import IOKit.ps
+import IOKit.pwr_mgt
 
 /// What macOS says about sleep and the lid. Reading it needs no rights.
 public enum SleepRegistry {
     /// The switch behind `pmset disablesleep` is on, so nothing puts the Mac to sleep.
     public static var isSleepDisabled: Bool { flag("SleepDisabled") }
+
+    /// The Mac sleeps, but it is up for a moment by itself, without a display: to fetch mail, to
+    /// back up, or because its charger was plugged in.
+    public static var isDarkWake: Bool {
+        guard let capabilities = root("System Capabilities") as? Int else { return false }
+        return capabilities & Int(kIOPMSystemCapabilityGraphics) == 0
+    }
 
     public static var lid: Lid {
         Lid(
@@ -38,12 +46,15 @@ public enum SleepRegistry {
         return false
     }
 
-    private static func flag(_ name: String) -> Bool {
+    private static func flag(_ name: String) -> Bool { root(name) as? Bool ?? false }
+
+    /// A property of the part of the kernel that decides about sleep.
+    private static func root(_ name: String) -> Any? {
         let root = IOServiceGetMatchingService(
             kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
-        guard root != IO_OBJECT_NULL else { return false }
+        guard root != IO_OBJECT_NULL else { return nil }
         defer { IOObjectRelease(root) }
-        return property(name, of: root) as? Bool ?? false
+        return property(name, of: root)
     }
 
     private static func property(_ name: String, of service: io_service_t) -> Any? {

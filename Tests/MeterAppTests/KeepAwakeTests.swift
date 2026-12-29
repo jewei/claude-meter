@@ -12,6 +12,8 @@ import Testing
     private let timer = CancellableTimer()
     private let clock = TestClock()
     private let mac = Locked(MacCondition())
+    /// The reading before each reading.
+    private let last = Locked<[MacCondition]>([])
     private let agents = Locked<Int?>(0)
     private let displayOffs = Locked(0)
     private let lid = AsyncStream.makeStream(of: Void.self)
@@ -22,10 +24,9 @@ import Testing
             settings: settings,
             dependencies: KeepAwake.Dependencies(
                 daemon: daemon, workingAgents: { [agents] in agents.value },
-                condition: { [mac, daemon] in
-                    var condition = mac.value
-                    condition.isSleepDisabled = daemon.isOn
-                    return condition
+                condition: { [mac, last] before in
+                    last.withLock { $0.append(before) }
+                    return mac.value
                 },
                 lidChanges: { [lid] in lid.stream },
                 turnDisplayOff: { [displayOffs] in displayOffs.withLock { $0 += 1 } },
@@ -207,7 +208,41 @@ import Testing
         #expect(!daemon.calls.contains(.letSleep))
     }
 
-    // MARK: - Battery, heat, and the lid
+    // MARK: - Without power
+
+    /// Nobody waits for the next check here: a Mac that goes into a bag must sleep at once.
+    @Test func anUnpluggedMacSleepsAtOnce() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        mac.withLock { $0.isOnBattery = true }
+        await waits(1) { lid.continuation.yield() }
+        await waits(1) { timer.fire(1) }
+        #expect(awake.status == .resting(.unplugged))
+        #expect(daemon.calls == [.stayAwake, .letSleep])
+        // The request stays, and goes on with the power.
+        #expect(settings.settings.keepAwake.isOn)
+        await check()
+        #expect(daemon.calls == [.stayAwake, .letSleep])
+        mac.withLock { $0.isOnBattery = false }
+        await waits(1) { lid.continuation.yield() }
+        await waits(1) { timer.fire(1) }
+        #expect(awake.status == .awake)
+        #expect(daemon.calls == [.stayAwake, .letSleep, .stayAwake])
+    }
+
+    @Test func asksForNothingWithoutPower() async {
+        daemon.set(.notRegistered)
+        mac.withLock { $0.isOnBattery = true }
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        #expect(awake.status == .resting(.unplugged))
+        #expect(daemon.calls == [])
+        clock.advance(3_600)
+        timer.fire()
+        #expect(await turnsOff(awake))
+    }
+
+    // MARK: - A weak charger, heat, and the lid
 
     @Test func aLowBatteryLetsTheMacSleepUntilItCharges() async {
         let awake = makeKeepAwake()
@@ -223,28 +258,50 @@ import Testing
         #expect(daemon.calls == [.stayAwake, .letSleep, .stayAwake])
     }
 
-    /// A sleeping Mac wakes for moments by itself, also in a bag.
-    @Test func neverStartsWithAShutLid() async {
+    /// A sleeping Mac is up for moments by itself, also when its charger is plugged in.
+    @Test func neverWakesASleepingMac() async {
         let awake = makeKeepAwake()
         await turnOn(awake)
-        mac.withLock { $0 = MacCondition(isHot: true, lidCallsForSleep: true) }
+        mac.withLock { $0.isOnBattery = true }
         await check()
-        #expect(awake.status == .resting(.heat))
-        mac.withLock { $0.isHot = false }
+        mac.withLock { $0 = MacCondition(isDarkWake: true, hidesDisplays: true) }
         await check()
         await check()
+        #expect(awake.status == .resting(.unplugged))
         #expect(daemon.calls == [.stayAwake, .letSleep])
-        mac.withLock { $0.lidCallsForSleep = false }
+        #expect(displayOffs.value == 0)
+        mac.withLock { $0 = MacCondition() }
         await check()
         #expect(daemon.calls == [.stayAwake, .letSleep, .stayAwake])
         #expect(awake.status == .awake)
     }
 
-    /// An update can install itself while the lid is shut. The daemon still holds off sleep.
+    /// The lid is shut and the display is off, so the Mac can look as if it sleeps.
+    @Test func neverLetsGoOfAMacThatItHolds() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        mac.withLock { $0 = MacCondition(isDarkWake: true, isSleepDisabled: true) }
+        await check()
+        await check()
+        #expect(awake.status == .awake)
+        #expect(daemon.calls == [.stayAwake, .stayAwake, .stayAwake])
+    }
+
+    /// Only two readings together show that a display went away.
+    @Test func eachReadingFollowsTheOneBefore() async {
+        let awake = makeKeepAwake()
+        mac.withLock { $0.idleTime = 1 }
+        await turnOn(awake)
+        mac.withLock { $0.idleTime = 2 }
+        await check()
+        await check()
+        #expect(last.value.map(\.idleTime) == [0, 1, 2])
+    }
+
+    /// An update can install itself while the lid is shut.
     @Test func goesOnWithAShutLidAfterARelaunch() async {
         settings.update { $0.keepAwake.isOn = true }
-        mac.withLock { $0.lidCallsForSleep = true }
-        daemon.setIsOn(true)
+        setLid(shut: true)
         let awake = makeKeepAwake()
         await waits(1) { awake.start() }
         #expect(awake.status == .awake)
@@ -252,12 +309,7 @@ import Testing
     }
 
     /// Shuts the lid of a Mac without another display, or opens it.
-    private func setLid(shut: Bool) {
-        mac.withLock {
-            $0.lidCallsForSleep = shut
-            $0.hidesDisplays = shut
-        }
-    }
+    private func setLid(shut: Bool) { mac.withLock { $0.hidesDisplays = shut } }
 
     @Test func aShutLidOnlyTurnsTheDisplayOff() async {
         let awake = makeKeepAwake()
@@ -326,10 +378,7 @@ import Testing
     @Test func anExternalDisplayStaysOn() async {
         let awake = makeKeepAwake()
         await turnOn(awake)
-        mac.withLock {
-            $0.lidCallsForSleep = true
-            $0.idleTime = 3_600
-        }
+        mac.withLock { $0.idleTime = 3_600 }
         await check()
         #expect(awake.status == .awake)
         #expect(displayOffs.value == 0)

@@ -25,8 +25,8 @@ and a countdown shows when each limit resets.
 - Tokens used today, yesterday, and in the last seven days, from local sessions on this Mac
   (Claude Code, Codex, Grok) or from your Cursor account.
 - Usage-limit resets and credits, when the provider reports them.
-- [Keep awake](#keep-awake): your Mac stays awake for a time that you choose, or while agents
-  work, also with the lid shut.
+- [Keep awake](#keep-awake): while your Mac is plugged in, it stays awake for a time that you
+  choose, or while agents work, also with the lid shut.
 - Launch at login and signed automatic updates.
 
 Usage refreshes every five minutes while the display is awake, or every 15 minutes in Low
@@ -36,28 +36,27 @@ a minute old. Nothing runs while the display sleeps, except **Keep awake** while
 ## Keep awake
 
 When you shut the lid, macOS sleeps and your agents stop. **Keep awake**, at the top of the
-popover, prevents that, also on battery and without a display.
+popover, prevents that while your Mac is plugged in, also without a display.
 
 - Choose 30 minutes to 4 hours, a time of day, or **While agents work**. One click starts it.
   Then move the end time in half-hour steps, or stop it. A cup in the menu bar shows that your
   Mac is kept awake.
+- Unplug your Mac, and it sleeps as usual. With the lid shut, that takes a few seconds, so it
+  does not run hot in a bag. Keep awake goes on when your Mac is awake and plugged in again.
 - With **Sleep sooner if agents finish**, your Mac may sleep before the end time, 10 minutes
   after the last Claude Code agent. Agents of other tools are not counted.
 - When you shut the lid, the display turns off and the screen locks, as set in System Settings.
   An external display stays on.
-- When the time is over, a Mac with its lid shut goes to sleep, unless it runs on power and an
-  external display.
-- Your Mac may also sleep when its battery is at 20% or less and does not charge, and when it
-  runs hot or its battery reaches 45 °C.
+- When the time is over, a Mac with its lid shut goes to sleep, unless it has an external
+  display.
+- Your Mac may also sleep when it runs hot, when its battery reaches 45 °C, and when its charger
+  is too weak and the battery is at 20% or less.
 
-Agents still need the internet, so share your phone's connection before you leave your Wi-Fi.
-
-macOS asks for your permission once, because only a root process can keep a shut Mac awake
-when you plug in or unplug the power or a display. That process is a small daemon inside the
-app. It takes requests only from Claude Meter, does nothing but turn `pmset disablesleep` on
-and off, and turns it off within two minutes after Claude Meter quits. While it is on, **Sleep**
-in the Apple menu does nothing. If your Mac ever stays awake when it should not, run
-`sudo pmset -a disablesleep 0`.
+macOS asks for your permission once, for a small root daemon inside the app. It takes requests
+only from Claude Meter, and does nothing but turn `pmset disablesleep` on and off. It turns it
+off within seconds after you unplug your Mac, and within two minutes after Claude Meter quits.
+While it is on, **Sleep** in the Apple menu does nothing. If your Mac ever stays awake when it
+should not, run `sudo pmset -a disablesleep 0`.
 
 ## Privacy
 

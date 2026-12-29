@@ -5,8 +5,9 @@ import Foundation
 /// A request carries at most a number of seconds, never a path, a command, or text. So the
 /// worst that a caller can do is to delay sleep, and only while it keeps asking.
 @objc public protocol AwakeRequests {
-    /// Keeps the Mac awake for `seconds` from now, also with the lid shut. Each request
-    /// replaces the time of the one before. Replies whether macOS accepted it.
+    /// Keeps the Mac awake for `seconds` from now, also with the lid shut, but only while it is
+    /// plugged in. Each request replaces the time of the one before. Replies whether macOS
+    /// accepted it.
     func stayAwake(seconds: Double, reply: @escaping @Sendable (Bool) -> Void)
 
     /// Lets the Mac sleep again. A Mac with its lid shut sleeps at once, unless it runs on power

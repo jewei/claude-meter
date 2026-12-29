@@ -89,14 +89,17 @@ Do these steps once on each Mac that makes releases.
    the candidate in `/Applications`, turn **Keep awake** on, and allow it in System Settings.
    Tests cannot start a root daemon or shut the lid, so only these steps show that it works:
 
-   1. Run `caffeinate -dims -t 7200 &`. Agents and other apps hold the Mac and its display on in
+   1. Run `caffeinate -dims -t 3600 &`. Agents and other apps hold the Mac and its display on in
       the same way.
-   2. Connect power and an external display, shut the lid, and select **30m**. Unplug both.
-   3. Open the lid after 40 minutes. The screen must be locked.
-   4. Read `pmset -g log | grep -E "Entering Sleep|Display is turned"`. The display must turn off
-      within a minute after step 2. The Mac must sleep only when the 30 minutes are over, with
-      the reason `Software Sleep`.
-   5. `ioreg -rn IOPMrootDomain -d1 | grep SleepDisabled` must show `No`.
+   2. With power but without an external display, select **30m** and shut the lid for five
+      minutes. Open it. The screen must be locked.
+   3. Shut the lid again, and unplug the power. Open the lid after a minute. The card must ask
+      for power.
+   4. Read `pmset -g log | grep -E "Entering Sleep|Display is turned"`. In step 2, the display
+      must turn off within seconds, and the Mac must not sleep. In step 3, it must sleep within
+      ten seconds.
+   5. Plug the power in. The cup must come back. Select **Stop**. Then
+      `ioreg -rn IOPMrootDomain -d1 | grep SleepDisabled` must show `No`.
 
    The candidate is a Release build with the installed app's identity: it uses the same
    settings and Keychain items. At its first fetch it deletes the 3.x manual Claude login,

@@ -1,8 +1,8 @@
 import Foundation
 import MeterDomain
 
-/// What the status item shows: an icon, an optional badge, an optional number, and one spoken
-/// summary for VoiceOver.
+/// What the status item shows: an icon, an optional badge, an optional number, an optional
+/// cup, and one spoken summary for VoiceOver.
 public struct MenuBarModel: Equatable, Sendable {
     public enum Icon: Equatable, Sendable {
         /// The bolt with its badge. Without a badge, it is both a current reading and the calm
@@ -28,14 +28,18 @@ public struct MenuBarModel: Equatable, Sendable {
     public let text: String?
     /// Paused or not set up yet: the whole item is dimmed.
     public let isDimmed: Bool
+    /// A cup: "Keep awake" holds off sleep now. Without it, a Mac that stays awake in a bag
+    /// looks like any other.
+    public let showsCup: Bool
     public let accessibilityLabel: String
 
-    public init(_ context: PresentationContext) {
+    public init(_ context: PresentationContext, isKeptAwake: Bool = false) {
         let meter = MainMeter(context)
         let isSetUp = context.settings.hasCompletedOnboarding
         let isPaused = context.settings.isPaused || !isSetUp
         let selected = meter.selected
         isDimmed = isPaused
+        showsCup = isKeptAwake
 
         if isPaused {
             icon = .bolt(.none)
@@ -57,11 +61,12 @@ public struct MenuBarModel: Equatable, Sendable {
         text =
             isPaused || meter.isStale || parts.isEmpty
             ? nil : parts.map(\.short).joined(separator: " · ")
-        accessibilityLabel =
+        let summary =
             isSetUp
             ? Self.summary(
                 meter: meter, parts: parts, isPaused: isPaused, showsUsed: context.showsUsed)
             : "Claude Meter. Not set up."
+        accessibilityLabel = isKeptAwake ? summary + " Keeping the Mac awake." : summary
     }
 
     private struct Part {

@@ -2,10 +2,10 @@ import MeterApp
 import MeterDomain
 import SwiftUI
 
-/// The status item content: the icon with its badge, then the compact number.
+/// The status item content: the icon with its badge, the compact number, and the cup.
 ///
-/// The status item draws it in two layers (``MenuBarImage``): the ink (icon, number, and stale
-/// dot) as a template, and the red "0" pill in its real colors. Each layer keeps the layout of the whole label,
+/// The status item draws it in two layers (``MenuBarImage``): the ink (icon, number, cup, and
+/// stale dot) as a template, and the red "0" pill in its real colors. Each layer keeps the layout of the whole label,
 /// so the layers line up. The whole label is hidden from accessibility; the status button
 /// speaks ``MenuBarModel/accessibilityLabel``.
 struct MenuBarLabel: View {
@@ -32,6 +32,12 @@ struct MenuBarLabel: View {
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
+                    .opacity(inkOpacity)
+            }
+            // The whole image turns while the arrow does.
+            if model.showsCup, model.icon != .loading {
+                Image(systemName: "cup.and.saucer.fill")
+                    .font(.system(size: 11, weight: .semibold))
                     .opacity(inkOpacity)
             }
         }

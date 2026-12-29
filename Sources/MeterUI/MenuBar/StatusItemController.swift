@@ -91,7 +91,7 @@ import SwiftUI
         // rasterization unless visual fields changed.
         let visualsChanged =
             shown == nil || menuBar.icon != shown?.icon || menuBar.text != shown?.text
-            || menuBar.isDimmed != shown?.isDimmed
+            || menuBar.isDimmed != shown?.isDimmed || menuBar.showsCup != shown?.showsCup
         shown = menuBar
         if visualsChanged {
             draw()

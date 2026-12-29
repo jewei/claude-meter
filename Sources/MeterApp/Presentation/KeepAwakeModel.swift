@@ -132,9 +132,11 @@ public struct KeepAwakeModel: Equatable, Sendable {
 
     private static func text(_ reason: AwakeRule.Reason) -> String {
         switch reason {
+        case .unplugged: "Plug in your Mac to keep it awake."
         case .agentsFinished:
             "No agent has worked for \(Int(AwakeRule.agentGrace / 60)) minutes."
-        case .lowBattery: "The battery is at \(AwakeRule.lowBattery)% or less."
+        case .lowBattery:
+            "Your charger is too weak: the battery is at \(AwakeRule.lowBattery)% or less."
         case .heat: "It is too hot to stay awake."
         }
     }

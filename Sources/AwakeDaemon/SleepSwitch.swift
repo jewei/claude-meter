@@ -14,8 +14,8 @@ protocol SleepSwitching {
     func mark() -> Bool
     func removeMark()
 
-    /// See ``Lid/callsForSleep``.
-    var lidCallsForSleep: Bool { get }
+    /// The lid and the power, as they are now.
+    var lid: Lid { get }
     /// Asks macOS to sleep. It can refuse.
     func sleepNow()
 }
@@ -48,7 +48,7 @@ struct SleepSwitch: SleepSwitching {
 
     func removeMark() { try? FileManager.default.removeItem(atPath: markPath) }
 
-    var lidCallsForSleep: Bool { SleepRegistry.lid.callsForSleep }
+    var lid: Lid { SleepRegistry.lid }
 
     func sleepNow() { _ = pmset("sleepnow") }
 

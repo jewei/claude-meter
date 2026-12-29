@@ -6,11 +6,12 @@ import Testing
 @Suite struct AwakeRuleTests {
     /// Ends in one hour, on power, without agents, unless a test says otherwise.
     private func decide(
-        end: Date? = .reference(.hours(1)), lastAgentWork: Date? = nil, battery: Int? = nil,
-        isHot: Bool = false, now: Date = .reference()
+        end: Date? = .reference(.hours(1)), lastAgentWork: Date? = nil, isOnBattery: Bool = false,
+        battery: Int? = nil, isHot: Bool = false, now: Date = .reference()
     ) -> AwakeRule.Decision {
         AwakeRule.decide(
-            end: end, lastAgentWork: lastAgentWork, batteryCharge: battery, isHot: isHot, now: now)
+            end: end, lastAgentWork: lastAgentWork, isOnBattery: isOnBattery,
+            batteryCharge: battery, isHot: isHot, now: now)
     }
 
     @Test func staysAwakeUntilTheEnd() {
@@ -26,6 +27,16 @@ import Testing
         #expect(decide(end: nil, lastAgentWork: .reference(-600)) == .maySleep(.agentsFinished))
         // Whichever comes first: agents that still work do not move the end.
         #expect(decide(lastAgentWork: .reference(3_600), now: .reference(3_600)) == .over)
+    }
+
+    /// An unplugged Mac sleeps as usual, whatever the user asked for.
+    @Test func staysAwakeOnlyWhilePluggedIn() {
+        #expect(decide(isOnBattery: true, battery: 100) == .maySleep(.unplugged))
+        #expect(
+            decide(end: nil, lastAgentWork: .reference(), isOnBattery: true, battery: 100)
+                == .maySleep(.unplugged))
+        #expect(decide(isOnBattery: true, battery: 5, isHot: true) == .maySleep(.unplugged))
+        #expect(decide(isOnBattery: true, now: .reference(3_600)) == .over)
     }
 
     @Test func aLowBatteryAndHeatComeBeforeTheUser() {

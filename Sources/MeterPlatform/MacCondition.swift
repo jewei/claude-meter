@@ -10,13 +10,15 @@ public struct MacCondition: Equatable, Sendable {
     /// a bag.
     static let hotBattery = 45.0
 
+    /// The Mac is not plugged in.
+    public var isOnBattery: Bool
     /// The charge in percent while nothing charges the battery. Nil while it charges, and
     /// without a battery. A charger that is too weak counts as none: the battery drains.
     public var batteryCharge: Int?
     /// The thermal state is serious or critical, or the battery is hot.
     public var isHot: Bool
-    /// The lid is shut and nothing makes up for it (``Lid/callsForSleep``).
-    public var lidCallsForSleep: Bool
+    /// The Mac sleeps, but it is up for a moment by itself (``SleepRegistry/isDarkWake``).
+    public var isDarkWake: Bool
     /// The lid is shut and there is no other display (``Lid/hidesDisplays``).
     public var hidesDisplays: Bool
     /// Sleep is held off now, by this app or by the user (``SleepRegistry/isSleepDisabled``).
@@ -24,32 +26,37 @@ public struct MacCondition: Equatable, Sendable {
     public var isDisplayOn: Bool
     /// How long nobody has used the Mac, neither at its keyboard nor from another computer.
     public var idleTime: TimeInterval
+    /// What the next reading needs from this one.
+    private var lid = Lid()
 
     public init(
-        batteryCharge: Int? = nil, isHot: Bool = false, lidCallsForSleep: Bool = false,
-        hidesDisplays: Bool = false, isSleepDisabled: Bool = false, isDisplayOn: Bool = true,
-        idleTime: TimeInterval = 0
+        isOnBattery: Bool = false, batteryCharge: Int? = nil, isHot: Bool = false,
+        isDarkWake: Bool = false, hidesDisplays: Bool = false, isSleepDisabled: Bool = false,
+        isDisplayOn: Bool = true, idleTime: TimeInterval = 0
     ) {
+        self.isOnBattery = isOnBattery
         self.batteryCharge = batteryCharge
         self.isHot = isHot
-        self.lidCallsForSleep = lidCallsForSleep
+        self.isDarkWake = isDarkWake
         self.hidesDisplays = hidesDisplays
         self.isSleepDisabled = isSleepDisabled
         self.isDisplayOn = isDisplayOn
         self.idleTime = idleTime
     }
 
-    /// The live values.
-    public static func current() -> MacCondition {
+    /// The live values. `last` is the reading before this one, if there is one.
+    public static func current(after last: MacCondition = MacCondition()) -> MacCondition {
         let heat = ProcessInfo.processInfo.thermalState
         let battery = batteryTemperature() ?? 0
-        let lid = SleepRegistry.lid
-        return MacCondition(
-            batteryCharge: chargeWithoutCharger(),
+        let lid = SleepRegistry.lid.after(last.lid)
+        var condition = MacCondition(
+            isOnBattery: lid.isOnBattery, batteryCharge: chargeWithoutCharger(),
             isHot: heat == .serious || heat == .critical || battery >= hotBattery,
-            lidCallsForSleep: lid.callsForSleep, hidesDisplays: lid.hidesDisplays,
+            isDarkWake: SleepRegistry.isDarkWake, hidesDisplays: lid.hidesDisplays,
             isSleepDisabled: SleepRegistry.isSleepDisabled, isDisplayOn: isAnyDisplayOn(),
             idleTime: secondsSinceInput())
+        condition.lid = lid
+        return condition
     }
 
     // MARK: - The battery

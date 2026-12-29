@@ -1,28 +1,31 @@
-/// Keeps the Mac awake for a short time that the app must renew.
+/// Keeps the Mac awake for a short time that the app must renew, and only while it is plugged in.
 ///
 /// The switch stays on after the process that turned it on is gone, and after a restart. So
 /// the daemon turns it on only under a lease: when the app quits, hangs, or crashes, it stops
-/// renewing, and the Mac can sleep again.
+/// renewing, and the Mac can sleep again. A Mac that is unplugged may be on its way into a bag,
+/// so the lease does not wait for the app to notice that.
 final class AwakeLease {
     typealias Instant = ContinuousClock.Instant
 
     /// The most seconds that one request can ask for. A daemon that starts and finds its own
     /// mark also waits this long for the app before it turns the switch off.
     static let longest: Double = 300
-    /// How long it keeps asking a Mac with a shut lid to sleep.
-    static let askingTime: Duration = .seconds(30)
+    /// How long it sees to it, after it let go, that a shut lid leads to sleep.
+    static let followUp: Duration = .seconds(30)
 
     private enum State {
         case ended
         /// `isOurs` is false when the user or another app had turned the switch on. The lease
         /// then never turns it off.
         case running(until: Instant, isOurs: Bool)
-        /// The switch is off again. The lid is shut, but the Mac did not sleep yet.
-        case fallingAsleep(until: Instant)
+        /// The switch is off again. A shut lid must lead to sleep now.
+        case released(until: Instant)
     }
 
     private let mac: any SleepSwitching
     private var state: State
+    /// The last reading.
+    private var lid = Lid()
 
     /// Takes over the lease of an earlier daemon that ended without turning the switch off.
     init(mac: any SleepSwitching, now: Instant) {
@@ -54,15 +57,19 @@ final class AwakeLease {
         return accepted
     }
 
-    /// Ends the lease when its time is over, and then sees a Mac with a shut lid off to sleep.
+    /// Ends the lease when its time is over or the Mac is unplugged, and then sees a Mac with a
+    /// shut lid off to sleep.
     func check(now: Instant) {
+        lid = mac.lid.after(lid)
         switch state {
-        case .running(let end, _) where end <= now:
+        case .running(let end, _) where end <= now || lid.isOnBattery:
             _ = finish(now: now)
-        case .fallingAsleep(let end):
+        case .released(let end) where end <= now:
             // This also ends after the sleep: the clock runs on while the Mac sleeps.
-            if end > now, mac.lidCallsForSleep { mac.sleepNow() } else { state = .ended }
-        case .running, .ended:
+            state = .ended
+        case .released where lid.callsForSleep:
+            mac.sleepNow()
+        case .running, .released, .ended:
             break
         }
     }
@@ -72,8 +79,9 @@ final class AwakeLease {
     ///
     /// macOS decides about sleep at the moment the lid shuts. While the switch was on it
     /// decided to stay awake, and it does not decide again. So a Mac whose lid is shut goes to
-    /// sleep here, unless `sleepsWithLid` is false. The kernel can refuse the first request,
-    /// because it follows the switch a moment after it shows the new value.
+    /// sleep here, unless `sleepsWithLid` is false. The kernel follows the switch a moment after
+    /// it shows the new value. Until then it refuses to sleep, and it also ignores a lid that
+    /// shuts, so ``check(now:)`` asks again.
     func finish(sleepsWithLid: Bool = true, now: Instant) -> Bool {
         guard case .running(_, let isOurs) = state else { return true }
         state = .ended
@@ -83,10 +91,10 @@ final class AwakeLease {
             return false
         }
         mac.removeMark()
-        if sleepsWithLid, mac.lidCallsForSleep {
-            mac.sleepNow()
-            state = .fallingAsleep(until: now + Self.askingTime)
-        }
+        guard sleepsWithLid else { return true }
+        state = .released(until: now + Self.followUp)
+        lid = mac.lid.after(lid)
+        if lid.callsForSleep { mac.sleepNow() }
         return true
     }
 }

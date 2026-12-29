@@ -69,7 +69,7 @@ struct KeepAwakeCard: View {
             .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
-        .help("Keeps your Mac awake, also with the lid shut. It lets go at 20% battery.")
+        .help("Keeps your Mac awake while it is plugged in, also with the lid shut.")
     }
 
     @ViewBuilder private var startControls: some View {

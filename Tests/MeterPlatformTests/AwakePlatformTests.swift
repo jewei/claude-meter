@@ -36,6 +36,9 @@ import Testing
         let condition = MacCondition.current()
         #expect(condition.batteryCharge.map { (0...100).contains($0) } ?? true)
         #expect(condition.idleTime >= 0)
+        #expect(!condition.isDarkWake)
+        // Only a Mac with a battery runs on one.
+        #expect(!condition.isOnBattery || condition.batteryCharge != nil)
         // A value in another unit would keep every Mac hot, or none.
         #expect(MacCondition.batteryTemperature().map { (1...80).contains($0) } ?? true)
     }

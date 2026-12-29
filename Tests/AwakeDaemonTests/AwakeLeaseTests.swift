@@ -5,6 +5,8 @@ import Testing
 @Suite struct AwakeLeaseTests {
     private let mac = FakeSwitch()
     private let start = ContinuousClock.now
+    /// On its charger, without a display.
+    private let shut = Lid(isShut: true, kernelWantsSleep: true)
 
     private func at(_ seconds: Double) -> ContinuousClock.Instant { start + .seconds(seconds) }
 
@@ -20,8 +22,14 @@ import Testing
         #expect(lease.isRunning && mac.isOn)
         #expect(mac.takeActions() == [])
         lease.check(now: at(120))
-        #expect(!lease.isRunning && !mac.isOn && !mac.isMarked)
+        #expect(!mac.isOn && !mac.isMarked)
         #expect(mac.takeActions() == [.turnOff, .removeMark])
+        // The daemon stays a little longer, in case the lid shuts now.
+        lease.check(now: at(149))
+        #expect(lease.isRunning)
+        lease.check(now: at(150))
+        #expect(!lease.isRunning)
+        #expect(mac.takeActions() == [])
     }
 
     @Test func eachRequestReplacesTheTime() {
@@ -50,7 +58,7 @@ import Testing
         let lease = makeLease()
         #expect(lease.renew(seconds: seconds, now: at(0)))
         lease.check(now: at(0))
-        #expect(!mac.isOn && !lease.isRunning)
+        #expect(!mac.isOn)
     }
 
     /// While the switch was on, macOS decided to stay awake when the lid shut.
@@ -60,7 +68,7 @@ import Testing
         {
             let lease = makeLease()
             _ = lease.renew(seconds: 60, now: at(0))
-            mac.lidCallsForSleep = true
+            mac.lid = shut
             _ = mac.takeActions()
             ends(lease)
             #expect(mac.takeActions() == [.turnOff, .removeMark, .sleep])
@@ -71,7 +79,7 @@ import Testing
     @Test func asksUntilTheMacSleeps() {
         let lease = makeLease()
         _ = lease.renew(seconds: 60, now: at(0))
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         #expect(lease.finish(now: at(5)))
         _ = mac.takeActions()
         lease.check(now: at(10))
@@ -84,24 +92,88 @@ import Testing
         #expect(!lease.isRunning)
     }
 
-    @Test func stopsAskingWhenTheLidOpens() {
+    @Test func asksNothingWhileTheLidIsOpen() {
         let lease = makeLease()
         _ = lease.renew(seconds: 60, now: at(0))
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         _ = lease.finish(now: at(5))
-        mac.lidCallsForSleep = false
+        mac.lid = Lid()
         _ = mac.takeActions()
         lease.check(now: at(10))
-        #expect(!lease.isRunning)
-        mac.lidCallsForSleep = true
-        lease.check(now: at(15))
+        lease.check(now: at(35))
         #expect(mac.takeActions() == [])
+        #expect(!lease.isRunning)
+        mac.lid = shut
+        lease.check(now: at(36))
+        #expect(mac.takeActions() == [])
+    }
+
+    // MARK: - Without power
+
+    /// The app could hang and keep asking, or crash and never ask again.
+    @Test func aMacThatIsUnpluggedSleepsWhateverTheAppAsks() {
+        let lease = makeLease()
+        _ = lease.renew(seconds: 120, now: at(0))
+        lease.check(now: at(5))
+        #expect(mac.takeActions() == [.mark, .turnOn])
+        mac.lid = Lid(isShut: true, isOnBattery: true)
+        lease.check(now: at(10))
+        #expect(mac.takeActions() == [.turnOff, .removeMark, .sleep])
+        #expect(lease.renew(seconds: 120, now: at(11)))
+        lease.check(now: at(15))
+        #expect(mac.takeActions() == [.mark, .turnOn, .turnOff, .removeMark, .sleep])
+    }
+
+    /// The kernel can still ignore a lid that shuts right after the switch is off.
+    @Test func aLidThatShutsRightAfterwardsAlsoLeadsToSleep() {
+        let lease = makeLease()
+        _ = lease.renew(seconds: 120, now: at(0))
+        mac.lid = Lid(isOnBattery: true)
+        lease.check(now: at(5))
+        #expect(mac.takeActions() == [.mark, .turnOn, .turnOff, .removeMark])
+        mac.lid.isShut = true
+        lease.check(now: at(10))
+        #expect(mac.takeActions() == [.sleep])
+    }
+
+    /// The daemon starts with the Mac, and finds its own mark.
+    @Test func aCrashDoesNotKeepAnUnpluggedMacAwake() {
+        (mac.isOn, mac.isMarked) = (true, true)
+        mac.lid = Lid(isShut: true, isOnBattery: true)
+        let lease = makeLease()
+        lease.check(now: at(0))
+        #expect(mac.takeActions() == [.turnOff, .removeMark, .sleep])
+    }
+
+    @Test func aSwitchOfTheUserStaysOnWithoutPower() {
+        mac.isOn = true
+        mac.lid = Lid(isShut: true, isOnBattery: true)
+        let lease = makeLease()
+        _ = lease.renew(seconds: 60, now: at(0))
+        lease.check(now: at(5))
+        #expect(mac.isOn && !lease.isRunning)
+        #expect(mac.takeActions() == [])
+    }
+
+    // MARK: - The end with a shut lid
+
+    /// The kernel's answer stays no when only the display goes.
+    @Test func aDisplayThatWentWithTheLidShutDoesNotKeepTheMacAwake() {
+        let lease = makeLease()
+        _ = lease.renew(seconds: 60, now: at(0))
+        mac.lid = Lid(isShut: true, hasExternalDisplay: true)
+        lease.check(now: at(5))
+        mac.lid.hasExternalDisplay = false
+        lease.check(now: at(10))
+        _ = mac.takeActions()
+        #expect(lease.finish(now: at(15)))
+        #expect(mac.takeActions() == [.turnOff, .removeMark, .sleep])
     }
 
     @Test func aNewRequestStopsTheAsking() {
         let lease = makeLease()
         _ = lease.renew(seconds: 60, now: at(0))
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         _ = lease.finish(now: at(5))
         _ = mac.takeActions()
         #expect(lease.renew(seconds: 60, now: at(6)))
@@ -113,7 +185,7 @@ import Testing
     @Test func theMacDoesNotSleepWhileItShutsDown() {
         let lease = makeLease()
         _ = lease.renew(seconds: 60, now: at(0))
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         _ = mac.takeActions()
         #expect(lease.finish(sleepsWithLid: false, now: at(5)))
         #expect(mac.takeActions() == [.turnOff, .removeMark])
@@ -121,7 +193,7 @@ import Testing
 
     @Test func endingWithoutALeaseChangesNothing() {
         mac.isOn = true
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         let lease = makeLease()
         #expect(lease.finish(now: at(0)))
         lease.check(now: at(1_000))
@@ -133,7 +205,7 @@ import Testing
 
     @Test func aSwitchThatTheUserTurnedOnStaysOn() {
         mac.isOn = true
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         let lease = makeLease()
         #expect(lease.renew(seconds: 60, now: at(0)))
         #expect(lease.renew(seconds: 60, now: at(30)))
@@ -172,13 +244,13 @@ import Testing
         mac.isOn = true
         mac.obeys = true
         lease.check(now: at(5))
-        #expect(!mac.isOn && !mac.isMarked && !lease.isRunning)
+        #expect(!mac.isOn && !mac.isMarked)
     }
 
     @Test func aSwitchThatDoesNotTurnOffIsTriedAgain() {
         let lease = makeLease()
         _ = lease.renew(seconds: 60, now: at(0))
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         mac.obeys = false
         _ = mac.takeActions()
         #expect(!lease.finish(now: at(10)))
@@ -195,7 +267,7 @@ import Testing
     @Test func aNewDaemonTurnsALeftoverSwitchOff() {
         mac.isOn = true
         mac.isMarked = true
-        mac.lidCallsForSleep = true
+        mac.lid = shut
         let lease = makeLease()
         #expect(lease.isRunning)
         lease.check(now: at(299))

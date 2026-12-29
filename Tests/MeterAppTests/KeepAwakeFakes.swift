@@ -20,15 +20,11 @@ final class FakeAwakeDaemon: AwakeControlling {
         var failures: [any Error] = []
         var gate: Gate?
         var calls: [Call] = []
-        /// Sleep is held off.
-        var isOn = false
     }
 
     private let state = Locked(State())
 
     var calls: [Call] { state.value.calls }
-    var isOn: Bool { state.value.isOn }
-    func setIsOn(_ isOn: Bool) { state.withLock { $0.isOn = isOn } }
 
     func approve() { set(.approved) }
     func set(_ approval: AwakeDaemonClient.Approval) { state.withLock { $0.approval = approval } }
@@ -57,15 +53,9 @@ final class FakeAwakeDaemon: AwakeControlling {
         }
         await state.value.gate?.wait()
         if let failure { throw failure }
-        setIsOn(true)
     }
 
-    func letSleep() async throws {
-        state.withLock {
-            $0.calls.append(.letSleep)
-            $0.isOn = false
-        }
-    }
+    func letSleep() async throws { state.withLock { $0.calls.append(.letSleep) } }
 }
 
 /// A wait that ends when a test fires it, or when the app cancels it.

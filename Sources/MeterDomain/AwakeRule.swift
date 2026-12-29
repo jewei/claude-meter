@@ -4,7 +4,7 @@ import Foundation
 public enum AwakeRule {
     /// Agents have finished when none has worked for this long. They pause between two steps.
     public static let agentGrace: TimeInterval = 10 * 60
-    /// The charge in percent from which the Mac may sleep while it runs on its battery.
+    /// The charge in percent from which the Mac may sleep while nothing charges its battery.
     public static let lowBattery = 20
 
     public enum Decision: Equatable, Sendable {
@@ -24,7 +24,7 @@ public enum AwakeRule {
     /// - Parameters:
     ///   - end: when it ends, or nil without an end time.
     ///   - lastAgentWork: when an agent last worked, or nil when the agents do not matter.
-    ///   - batteryCharge: the charge in percent, or nil when the Mac does not run on a battery.
+    ///   - batteryCharge: the charge in percent, or nil while the battery charges.
     public static func decide(
         end: Date?, lastAgentWork: Date?, batteryCharge: Int?, isHot: Bool, now: Date
     ) -> Decision {

@@ -70,16 +70,21 @@ final class FakeAwakeDaemon: AwakeControlling {
 
 /// A wait that ends when a test fires it, or when the app cancels it.
 final class CancellableTimer: Sendable {
-    private let gates = Locked<[Gate]>([])
+    private struct Wait: Sendable {
+        let interval: TimeInterval
+        let gate: Gate
+    }
+
+    private let waits = Locked<[Wait]>([])
     private let requested = Locked<[TimeInterval]>([])
 
     /// The length of every wait, in order.
     var intervals: [TimeInterval] { requested.value }
 
     var sleep: @Sendable (TimeInterval) async throws -> Void {
-        { [gates, requested] interval in
+        { [waits, requested] interval in
             let gate = Gate()
-            gates.withLock { $0.append(gate) }
+            waits.withLock { $0.append(Wait(interval: interval, gate: gate)) }
             requested.withLock { $0.append(interval) }
             await withTaskCancellationHandler {
                 await gate.wait()
@@ -90,10 +95,13 @@ final class CancellableTimer: Sendable {
         }
     }
 
-    func fire() {
-        for gate in gates.withLock({ gates in
-            defer { gates = [] }
-            return gates
-        }) { gate.open() }
+    /// Ends the waits of `interval`, or every wait.
+    func fire(_ interval: TimeInterval? = nil) {
+        let fired = waits.withLock { waits in
+            let fired = waits.filter { interval == nil || $0.interval == interval }
+            waits.removeAll { interval == nil || $0.interval == interval }
+            return fired
+        }
+        for wait in fired { wait.gate.open() }
     }
 }

@@ -67,6 +67,49 @@ import Testing
         }
     }
 
+    /// The kernel can refuse the first request to sleep.
+    @Test func asksUntilTheMacSleeps() {
+        let lease = makeLease()
+        _ = lease.renew(seconds: 60, now: at(0))
+        mac.lidCallsForSleep = true
+        #expect(lease.finish(now: at(5)))
+        _ = mac.takeActions()
+        lease.check(now: at(10))
+        lease.check(now: at(15))
+        #expect(mac.takeActions() == [.sleep, .sleep])
+        #expect(lease.isRunning)
+        // The Mac slept in between.
+        lease.check(now: at(3_600))
+        #expect(mac.takeActions() == [])
+        #expect(!lease.isRunning)
+    }
+
+    @Test func stopsAskingWhenTheLidOpens() {
+        let lease = makeLease()
+        _ = lease.renew(seconds: 60, now: at(0))
+        mac.lidCallsForSleep = true
+        _ = lease.finish(now: at(5))
+        mac.lidCallsForSleep = false
+        _ = mac.takeActions()
+        lease.check(now: at(10))
+        #expect(!lease.isRunning)
+        mac.lidCallsForSleep = true
+        lease.check(now: at(15))
+        #expect(mac.takeActions() == [])
+    }
+
+    @Test func aNewRequestStopsTheAsking() {
+        let lease = makeLease()
+        _ = lease.renew(seconds: 60, now: at(0))
+        mac.lidCallsForSleep = true
+        _ = lease.finish(now: at(5))
+        _ = mac.takeActions()
+        #expect(lease.renew(seconds: 60, now: at(6)))
+        lease.check(now: at(10))
+        #expect(mac.takeActions() == [.mark, .turnOn])
+        #expect(mac.isOn)
+    }
+
     @Test func theMacDoesNotSleepWhileItShutsDown() {
         let lease = makeLease()
         _ = lease.renew(seconds: 60, now: at(0))
@@ -145,7 +188,6 @@ import Testing
         mac.obeys = true
         lease.check(now: at(20))
         #expect(mac.takeActions() == [.turnOff, .removeMark, .sleep])
-        #expect(!lease.isRunning)
     }
 
     // MARK: - After a crash or a restart

@@ -7,29 +7,45 @@ import Testing
 @testable import MeterPlatform
 
 @Suite struct AwakePlatformTests {
-    private func source(_ type: String, _ charge: Int, of maximum: Int = 100) -> [String: Any] {
-        [kIOPSTypeKey: type, kIOPSCurrentCapacityKey: charge, kIOPSMaxCapacityKey: maximum]
+    private func source(
+        _ type: String, _ charge: Int, of maximum: Int = 100, power: String = kIOPMBatteryPowerKey,
+        isCharging: Bool = false
+    ) -> [String: Any] {
+        [
+            kIOPSTypeKey: type, kIOPSCurrentCapacityKey: charge, kIOPSMaxCapacityKey: maximum,
+            kIOPSPowerSourceStateKey: power, kIOPSIsChargingKey: isCharging,
+        ]
     }
 
-    @Test func readsTheChargeOnlyWhileTheMacRunsOnItsBattery() {
-        let battery = source(kIOPSInternalBatteryType, 42)
+    @Test func readsTheChargeWhileNothingChargesTheBattery() {
         let mouse = source("Accessory Source", 7)
-        func charge(_ power: String?, _ sources: [[String: Any]]) -> Int? {
-            MacCondition.charge(powerType: power, sources: sources)
-        }
-        #expect(charge(kIOPMBatteryPowerKey, [mouse, battery]) == 42)
-        #expect(
-            charge(kIOPMBatteryPowerKey, [source(kIOPSInternalBatteryType, 2_100, of: 5_000)]) == 42
-        )
-        #expect(charge(kIOPMACPowerKey, [battery]) == nil)
-        #expect(charge(nil, [battery]) == nil)
-        #expect(charge(kIOPMBatteryPowerKey, [mouse]) == nil)
-        #expect(charge(kIOPMBatteryPowerKey, [source(kIOPSInternalBatteryType, 1, of: 0)]) == nil)
+        func charge(_ sources: [String: Any]...) -> Int? { MacCondition.charge(of: sources) }
+        #expect(charge(mouse, source(kIOPSInternalBatteryType, 42)) == 42)
+        #expect(charge(source(kIOPSInternalBatteryType, 2_100, of: 5_000)) == 42)
+        // A weak charger powers the Mac, but the battery drains.
+        let onWeakCharger = source(kIOPSInternalBatteryType, 15, power: kIOPMACPowerKey)
+        #expect(charge(onWeakCharger) == 15)
+        let onCharger = source(
+            kIOPSInternalBatteryType, 15, power: kIOPMACPowerKey, isCharging: true)
+        #expect(charge(onCharger) == nil)
+        #expect(charge(mouse) == nil)
+        #expect(charge(source(kIOPSInternalBatteryType, 1, of: 0)) == nil)
     }
 
     @Test func readsTheRealMacWithoutRights() {
         let condition = MacCondition.current()
         #expect(condition.batteryCharge.map { (0...100).contains($0) } ?? true)
+        #expect(condition.idleTime >= 0)
+        // A value in another unit would keep every Mac hot, or none.
+        #expect(MacCondition.batteryTemperature().map { (1...80).contains($0) } ?? true)
+    }
+
+    /// Nobody can shut the lid here, but the stream must open and end without a leak.
+    @Test(.timeLimit(.minutes(1))) func watchesTheLidUntilItIsCancelled() async {
+        let watch = Task { for await _ in LidMonitor.changes() {} }
+        try? await Task.sleep(for: .milliseconds(50))
+        watch.cancel()
+        await watch.value
     }
 
     @Test func onlyAnApprovedDaemonCounts() {

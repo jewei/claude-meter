@@ -22,6 +22,12 @@ are in the `v3.1.3` tag.
   screen locks as set in System Settings. It lets go when the Mac runs hot. macOS asks for your
   permission once, for the small background process that this needs.
 
+### Fixed
+
+- Token cost: Claude Opus 5.6, Fable 5.2, and Sonnet 5.6 now have a price, and so do GPT-6.3
+  Astra, GPT-6.2 Astra, and GPT-6.2 Sol. Their tokens were missing from the estimate. GPT-5.6 Sol
+  now uses its current price.
+
 ## [4.4.2] - 2026-12-10
 
 ### Fixed

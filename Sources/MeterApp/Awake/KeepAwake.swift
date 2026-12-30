@@ -43,6 +43,8 @@ public final class KeepAwake {
     /// How often it looks for an agent that starts. People prompt an agent and then shut the
     /// lid.
     nonisolated static let agentInterval: TimeInterval = 5
+    /// How often it looks for an external display that is missing.
+    nonisolated static let displayInterval: TimeInterval = 5
     /// How often it looks whether the user has allowed the daemon.
     nonisolated static let approvalInterval: TimeInterval = 2
     /// How long it waits after the lid shuts. macOS ignores a request to turn the display off
@@ -119,6 +121,7 @@ public final class KeepAwake {
             switch status {
             case .needsApproval: Self.approvalInterval
             case .resting(.agentsFinished): Self.agentInterval
+            case .awake where condition.isDisplayMissing: Self.displayInterval
             default: Self.checkInterval
             }
         let pause = Task { [sleep = dependencies.sleep] in _ = try? await sleep(interval) }

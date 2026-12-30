@@ -21,6 +21,8 @@ public struct MacCondition: Equatable, Sendable {
     public var isDarkWake: Bool
     /// The lid is shut and there is no other display (``Lid/hidesDisplays``).
     public var hidesDisplays: Bool
+    /// The next reading should come soon (``Lid/isDisplayMissing``).
+    public var isDisplayMissing: Bool
     /// Sleep is held off now, by this app or by the user (``SleepRegistry/isSleepDisabled``).
     public var isSleepDisabled: Bool
     public var isDisplayOn: Bool
@@ -31,14 +33,15 @@ public struct MacCondition: Equatable, Sendable {
 
     public init(
         isOnBattery: Bool = false, batteryCharge: Int? = nil, isHot: Bool = false,
-        isDarkWake: Bool = false, hidesDisplays: Bool = false, isSleepDisabled: Bool = false,
-        isDisplayOn: Bool = true, idleTime: TimeInterval = 0
+        isDarkWake: Bool = false, hidesDisplays: Bool = false, isDisplayMissing: Bool = false,
+        isSleepDisabled: Bool = false, isDisplayOn: Bool = true, idleTime: TimeInterval = 0
     ) {
         self.isOnBattery = isOnBattery
         self.batteryCharge = batteryCharge
         self.isHot = isHot
         self.isDarkWake = isDarkWake
         self.hidesDisplays = hidesDisplays
+        self.isDisplayMissing = isDisplayMissing
         self.isSleepDisabled = isSleepDisabled
         self.isDisplayOn = isDisplayOn
         self.idleTime = idleTime
@@ -48,11 +51,12 @@ public struct MacCondition: Equatable, Sendable {
     public static func current(after last: MacCondition = MacCondition()) -> MacCondition {
         let heat = ProcessInfo.processInfo.thermalState
         let battery = batteryTemperature() ?? 0
-        let lid = SleepRegistry.lid.after(last.lid)
+        let lid = SleepRegistry.lid.after(last.lid, at: .now)
         var condition = MacCondition(
             isOnBattery: lid.isOnBattery, batteryCharge: chargeWithoutCharger(),
             isHot: heat == .serious || heat == .critical || battery >= hotBattery,
             isDarkWake: SleepRegistry.isDarkWake, hidesDisplays: lid.hidesDisplays,
+            isDisplayMissing: lid.isDisplayMissing,
             isSleepDisabled: SleepRegistry.isSleepDisabled, isDisplayOn: isAnyDisplayOn(),
             idleTime: secondsSinceInput())
         condition.lid = lid

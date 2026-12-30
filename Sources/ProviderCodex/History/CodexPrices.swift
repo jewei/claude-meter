@@ -5,7 +5,7 @@ import MeterPlatform
 /// history. The table changes only with a release: check it before each one
 /// (`docs/releasing.md`). A model that is not here has no price.
 ///
-/// Source: https://developers.openai.com/api/docs/pricing, checked 2026-10-27, standard tier.
+/// Source: https://developers.openai.com/api/docs/pricing, checked 2026-12-30, standard tier.
 /// Codex logs do not say whether a cache write lasts 30 minutes or 12 hours, which OpenAI
 /// prices differently, or whether a request ran in the fast tier. So cache writes have no
 /// price, and every request uses the standard rate: the estimate can be low.
@@ -75,6 +75,15 @@ enum CodexPrices {
     static let longContextThreshold: Int64 = 272_000
 
     static let table: [String: Price] = [
+        "gpt-6.3-astra": Price(
+            rates: Rates(input: "8", cachedInput: "0.4", output: "40"),
+            longContext: Rates(input: "16", cachedInput: "0.8", output: "60")),
+        "gpt-6.2-astra": Price(
+            rates: Rates(input: "8", cachedInput: "0.4", output: "40"),
+            longContext: Rates(input: "16", cachedInput: "0.8", output: "60")),
+        "gpt-6.2-sol": Price(
+            rates: Rates(input: "2", cachedInput: "0.1", output: "10"),
+            longContext: Rates(input: "4", cachedInput: "0.2", output: "15")),
         "gpt-6-astra": Price(
             rates: Rates(input: "10", cachedInput: "1", output: "50"),
             longContext: Rates(input: "20", cachedInput: "2", output: "75")),
@@ -91,8 +100,8 @@ enum CodexPrices {
             rates: Rates(input: "0.1", cachedInput: "0.01", output: "0.5"),
             longContext: Rates(input: "0.2", cachedInput: "0.02", output: "0.75")),
         "gpt-5.6-sol": Price(
-            rates: Rates(input: "4", cachedInput: "0.4", output: "20"),
-            longContext: Rates(input: "8", cachedInput: "0.8", output: "30")),
+            rates: Rates(input: "5", cachedInput: "0.5", output: "30"),
+            longContext: Rates(input: "10", cachedInput: "1", output: "45")),
         "gpt-5.6-terra": Price(
             rates: Rates(input: "2", cachedInput: "0.2", output: "12"),
             longContext: Rates(input: "4", cachedInput: "0.4", output: "18")),

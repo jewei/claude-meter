@@ -5,7 +5,7 @@ import MeterPlatform
 /// with a release: check it before each one (`docs/releasing.md`). A model that is not here
 /// has no price; the app never guesses.
 ///
-/// Source: https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-10-27.
+/// Source: https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-30.
 /// Cache writes cost 1.25 times the input rate for 5 minutes and 2 times for 1 hour on every
 /// model; cache reads have their own rate per model.
 enum ClaudePrices {
@@ -112,8 +112,12 @@ enum ClaudePrices {
     }
 
     static let table: [String: Price] = [
+        "claude-fable-5-2": Price(
+            rates: Rates(input: "8", read: "0.2", output: "40"), fastMultiplier: 2),
         "claude-fable-5-1": Price(rates: Rates(input: "10", read: "0.25", output: "50")),
         "claude-fable-5": Price(rates: Rates(input: "10", read: "1", output: "50")),
+        "claude-opus-5-6": Price(
+            rates: Rates(input: "4", read: "0.2", output: "20"), fastMultiplier: 2),
         "claude-opus-5-5": Price(
             rates: Rates(input: "4", read: "0.2", output: "20"), fastMultiplier: 2),
         "claude-opus-5": Price(
@@ -122,6 +126,7 @@ enum ClaudePrices {
             rates: Rates(input: "5", read: "0.5", output: "25"), fastMultiplier: 2),
         "claude-opus-4-7": Price(rates: Rates(input: "5", read: "0.5", output: "25")),
         "claude-opus-4-6": Price(rates: Rates(input: "5", read: "0.5", output: "25")),
+        "claude-sonnet-5-6": Price(rates: Rates(input: "2", read: "0.1", output: "10")),
         "claude-sonnet-5-5": Price(rates: Rates(input: "2", read: "0.1", output: "10")),
         "claude-sonnet-5": Price(rates: Rates(input: "2", read: "0.2", output: "10")),
         "claude-sonnet-4-6": Price(rates: Rates(input: "3", read: "0.3", output: "15")),

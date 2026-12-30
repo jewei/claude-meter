@@ -60,7 +60,7 @@ final class AwakeLease {
     /// Ends the lease when its time is over or the Mac is unplugged, and then sees a Mac with a
     /// shut lid off to sleep.
     func check(now: Instant) {
-        lid = mac.lid.after(lid)
+        lid = mac.lid.after(lid, at: now)
         switch state {
         case .running(let end, _) where end <= now || lid.isOnBattery:
             _ = finish(now: now)
@@ -93,7 +93,7 @@ final class AwakeLease {
         mac.removeMark()
         guard sleepsWithLid else { return true }
         state = .released(until: now + Self.followUp)
-        lid = mac.lid.after(lid)
+        lid = mac.lid.after(lid, at: now)
         if lid.callsForSleep { mac.sleepNow() }
         return true
     }

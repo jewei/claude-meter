@@ -165,9 +165,32 @@ import Testing
         lease.check(now: at(5))
         mac.lid.hasExternalDisplay = false
         lease.check(now: at(10))
+        lease.check(now: at(15))
         _ = mac.takeActions()
-        #expect(lease.finish(now: at(15)))
+        #expect(lease.finish(now: at(20)))
         #expect(mac.takeActions() == [.turnOff, .removeMark, .sleep])
+    }
+
+    /// The display sleeps at the desk. It drops its connection for a moment, again and again.
+    @Test func aDisplayThatDropsOutAtTheEndDoesNotPutTheMacToSleep() {
+        let atTheDesk = Lid(isShut: true, hasExternalDisplay: true)
+        let lease = makeLease()
+        _ = lease.renew(seconds: 60, now: at(0))
+        mac.lid = atTheDesk
+        lease.check(now: at(55))
+        _ = mac.takeActions()
+        mac.lid.hasExternalDisplay = false
+        lease.check(now: at(60))
+        #expect(mac.takeActions() == [.turnOff, .removeMark])
+        mac.lid = atTheDesk
+        lease.check(now: at(65))
+        mac.lid.hasExternalDisplay = false
+        lease.check(now: at(70))
+        lease.check(now: at(75))
+        #expect(mac.takeActions() == [])
+        // It did not come back this time.
+        lease.check(now: at(80))
+        #expect(mac.takeActions() == [.sleep])
     }
 
     @Test func aNewRequestStopsTheAsking() {

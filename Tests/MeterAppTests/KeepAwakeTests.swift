@@ -375,6 +375,20 @@ import Testing
         #expect(displayOffs.value == 2)
     }
 
+    /// It can be back in a moment, or gone for good. Then the screen should lock soon.
+    @Test func looksAgainSoonForADisplayThatIsMissing() async {
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        mac.withLock { $0.isDisplayMissing = true }
+        await check()
+        #expect(timer.intervals.last == 5)
+        #expect(displayOffs.value == 0)
+        mac.withLock { $0.isDisplayMissing = false }
+        await check(after: 5)
+        #expect(timer.intervals.last == 30)
+        #expect(awake.status == .awake)
+    }
+
     @Test func anExternalDisplayStaysOn() async {
         let awake = makeKeepAwake()
         await turnOn(awake)

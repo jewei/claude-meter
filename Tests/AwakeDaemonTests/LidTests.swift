@@ -41,20 +41,51 @@ import Testing
         #expect(test.lid.hidesDisplays == test.hidesDisplays)
     }
 
-    /// Somebody turns the display off, or pulls its cable, and the charger stays.
-    @Test func remembersADisplayThatWent() {
-        let atTheDesk = Lid(isShut: true, hasExternalDisplay: true).after(Lid())
-        let without = Lid(isShut: true)
-        #expect(!atTheDesk.callsForSleep)
-        var lid = without.after(atTheDesk)
-        for _ in 1...2 {
-            #expect(lid.callsForSleep && lid.hidesDisplays)
-            lid = without.after(lid)
+    private static let start = ContinuousClock.now
+    private let atTheDesk = Lid(isShut: true, hasExternalDisplay: true)
+
+    /// Reads a Mac that was at the desk every 5 s, as the daemon does. Each element says whether
+    /// the display is there.
+    private func readings(_ display: [Bool], kernelWantsSleep: Bool = false) -> [Lid] {
+        var last = atTheDesk
+        return display.enumerated().map { index, isThere in
+            let lid = Lid(
+                isShut: true, hasExternalDisplay: isThere, kernelWantsSleep: kernelWantsSleep)
+            last = lid.after(last, at: Self.start + .seconds(5 * index))
+            return last
         }
-        #expect(!atTheDesk.after(lid).callsForSleep)
-        #expect(!Lid().after(lid).callsForSleep)
-        #expect(!without.after(Lid().after(lid)).callsForSleep)
-        // The lid was open when the display went, so the kernel answers when it shuts.
-        #expect(!without.after(Lid(hasExternalDisplay: true)).callsForSleep)
+    }
+
+    /// Somebody turns the display off, or pulls its cable, and the charger stays.
+    @Test func remembersADisplayThatWent() throws {
+        let lids = readings([false, false, false, false])
+        #expect(lids.map(\.callsForSleep) == [false, false, true, true])
+        #expect(lids.map(\.hidesDisplays) == [false, false, true, true])
+        #expect(lids.map(\.isDisplayMissing) == [true, true, false, false])
+        let gone = try #require(lids.last)
+        let later = Self.start + .seconds(20)
+        #expect(!atTheDesk.after(gone, at: later).callsForSleep)
+        #expect(!Lid().after(gone, at: later).callsForSleep)
+        #expect(!Lid(isShut: true).after(Lid(), at: later).callsForSleep)
+    }
+
+    /// Some displays do this about every 11 s while they sleep, for 1 to 3 s.
+    @Test(arguments: [false, true]) func aDisplayThatDropsOutStillCounts(kernelWantsSleep: Bool) {
+        let display = [false, true, false, false, true, true, false, true]
+        let lids = readings(display, kernelWantsSleep: kernelWantsSleep)
+        #expect(lids.allSatisfy { !$0.callsForSleep && !$0.hidesDisplays })
+        #expect(lids.map(\.isDisplayMissing) == display.map { !$0 })
+    }
+
+    /// The lid was open when the display went, so the kernel answers when it shuts.
+    @Test func theKernelDecidesWhenTheLidShuts() {
+        let open = Lid(hasExternalDisplay: true)
+        for kernelWantsSleep in [false, true] {
+            let lid = Lid(isShut: true, kernelWantsSleep: kernelWantsSleep)
+                .after(open, at: Self.start)
+            #expect(lid.callsForSleep == kernelWantsSleep)
+            #expect(lid.hidesDisplays == kernelWantsSleep)
+            #expect(!lid.isDisplayMissing)
+        }
     }
 }

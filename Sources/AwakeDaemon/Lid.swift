@@ -1,5 +1,10 @@
 /// The lid, and what can make up for a shut one.
 public struct Lid: Equatable, Sendable {
+    /// How long a display must be missing, while the lid stays shut, before it counts as gone.
+    /// Some displays drop their connection for a few seconds: again and again while they sleep,
+    /// and when they wake. macOS stays awake then.
+    static let displayGrace: Duration = .seconds(8)
+
     /// False on a Mac without a lid.
     public var isShut: Bool
     /// The Mac is not plugged in. False on a Mac without a battery.
@@ -10,8 +15,10 @@ public struct Lid: Equatable, Sendable {
     /// kernel does not answer again when a display comes or goes with the lid shut, and after a
     /// wake it says no.
     public var kernelWantsSleep: Bool
-    /// An external display went away while the lid was shut. Only ``after(_:)`` can tell.
+    /// An external display went away while the lid was shut. Only ``after(_:at:)`` can tell.
     public private(set) var lostDisplay = false
+    /// Since when a display is missing that still counts.
+    private var displayMissingSince: ContinuousClock.Instant?
 
     public init(
         isShut: Bool = false, isOnBattery: Bool = false, hasExternalDisplay: Bool = false,
@@ -36,12 +43,22 @@ public struct Lid: Equatable, Sendable {
     /// Nobody can see a display, so they should be off.
     public var hidesDisplays: Bool { callsForSleep && !hasExternalDisplay }
 
-    /// This reading, with what only the one before it can tell.
-    public func after(_ last: Lid) -> Lid {
+    /// The external display is missing, maybe only for a moment. The next readings tell.
+    public var isDisplayMissing: Bool { displayMissingSince != nil }
+
+    /// This reading, taken at `now`, with what only the ones before it can tell.
+    public func after(_ last: Lid, at now: ContinuousClock.Instant) -> Lid {
+        // The kernel answers when the lid shuts, so then nothing is in doubt.
+        guard isShut, last.isShut, !hasExternalDisplay else { return self }
         var lid = self
-        lid.lostDisplay =
-            isShut && last.isShut && !hasExternalDisplay
-            && (last.hasExternalDisplay || last.lostDisplay)
+        lid.lostDisplay = last.lostDisplay
+        if last.hasExternalDisplay {
+            let since = last.displayMissingSince ?? now
+            let isGone = now - since >= Self.displayGrace
+            lid.lostDisplay = isGone
+            lid.hasExternalDisplay = !isGone
+            lid.displayMissingSince = isGone ? nil : since
+        }
         return lid
     }
 }

@@ -98,8 +98,9 @@ Do these steps once on each Mac that makes releases.
    4. Read `pmset -g log | grep -E "Entering Sleep|Display is turned"`. In step 2, the display
       must turn off within seconds, and the Mac must not sleep. In step 3, it must sleep within
       ten seconds.
-   5. Plug the power in. The cup must come back. Select **Stop**. Then
-      `ioreg -rn IOPMrootDomain -d1 | grep SleepDisabled` must show `No`.
+   5. Plug the power in. The cup must come back. Quit the app, put the candidate in
+      `/Applications` again, and open it, as an update does. The cup must come back in seconds.
+   6. Select **Stop**. Then `ioreg -rn IOPMrootDomain -d1 | grep SleepDisabled` must show `No`.
 
    The candidate is a Release build with the installed app's identity: it uses the same
    settings and Keychain items. At its first fetch it deletes the 3.x manual Claude login,

@@ -235,10 +235,10 @@ public final class KeepAwake {
         } catch let error as AwakeDaemonClient.RefusedError {
             throw error
         } catch  where mayRegisterAgain {
-            // The daemon did not answer. After an update of the app, macOS may not start the
-            // new daemon until it is registered again.
+            // There was no valid answer. After an update of the app, the daemon of the old one
+            // still runs, and its answers do not pass the check of its signature.
             Log(.app).warning("Registering the daemon again: \(error.localizedDescription)")
-            try await daemon.registerAgain()
+            try await daemon.registerAgain(sleep: dependencies.sleep)
             try await daemon.stayAwake(for: Self.lease)
         }
     }

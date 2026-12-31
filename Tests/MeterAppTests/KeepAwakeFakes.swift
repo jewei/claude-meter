@@ -7,15 +7,19 @@ import MeterTestSupport
 /// The root daemon as launchd and the user leave it.
 final class FakeAwakeDaemon: AwakeControlling {
     enum Call: Equatable {
-        case register, registerAgain, stayAwake, letSleep
+        case register, unregister, stayAwake, letSleep
     }
 
     struct NoAnswer: Error {}
+    /// macOS still knows the daemon that the app registers.
+    struct NotPermitted: Error {}
 
     private struct State: Sendable {
         var approval = AwakeDaemonClient.Approval.approved
         /// What macOS says after the app registered the daemon.
         var approvalAfterRegistration = AwakeDaemonClient.Approval.waiting
+        /// macOS says that it has unregistered the daemon before it has.
+        var unregistersLate = false
         /// The errors of the next requests to stay awake.
         var failures: [any Error] = []
         var gate: Gate?
@@ -31,6 +35,8 @@ final class FakeAwakeDaemon: AwakeControlling {
     func setApprovalAfterRegistration(_ approval: AwakeDaemonClient.Approval) {
         state.withLock { $0.approvalAfterRegistration = approval }
     }
+    /// The daemon stays known after it was unregistered, until the test changes the approval.
+    func unregisterLate() { state.withLock { $0.unregistersLate = true } }
     func fail(_ failures: any Error...) { state.withLock { $0.failures = failures } }
     /// Holds the requests to stay awake until the gate opens.
     func hold(at gate: Gate) { state.withLock { $0.gate = gate } }
@@ -38,13 +44,21 @@ final class FakeAwakeDaemon: AwakeControlling {
     func approval() async -> AwakeDaemonClient.Approval { state.value.approval }
 
     func register() async throws {
-        state.withLock {
-            $0.calls.append(.register)
-            $0.approval = $0.approvalAfterRegistration
+        let isAccepted = state.withLock { state in
+            state.calls.append(.register)
+            guard state.approval == .notRegistered else { return false }
+            state.approval = state.approvalAfterRegistration
+            return true
         }
+        guard isAccepted else { throw NotPermitted() }
     }
 
-    func registerAgain() async throws { state.withLock { $0.calls.append(.registerAgain) } }
+    func unregister() async throws {
+        state.withLock {
+            $0.calls.append(.unregister)
+            if !$0.unregistersLate { $0.approval = .notRegistered }
+        }
+    }
 
     func stayAwake(for seconds: TimeInterval) async throws {
         let failure = state.withLock { state in

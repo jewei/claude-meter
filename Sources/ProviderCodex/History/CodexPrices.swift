@@ -5,7 +5,7 @@ import MeterPlatform
 /// history. The table changes only with a release: check it before each one
 /// (`docs/releasing.md`). A model that is not here has no price.
 ///
-/// Source: https://developers.openai.com/api/docs/pricing, checked 2026-12-30, standard tier.
+/// Source: https://developers.openai.com/api/docs/pricing, checked 2027-01-01, standard tier.
 /// Codex logs do not say whether a cache write lasts 30 minutes or 12 hours, which OpenAI
 /// prices differently, or whether a request ran in the fast tier. So cache writes have no
 /// price, and every request uses the standard rate: the estimate can be low.

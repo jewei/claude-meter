@@ -5,7 +5,7 @@ import MeterPlatform
 /// with a release: check it before each one (`docs/releasing.md`). A model that is not here
 /// has no price; the app never guesses.
 ///
-/// Source: https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-30.
+/// Source: https://platform.claude.com/docs/en/about-claude/pricing, checked 2027-01-01.
 /// Cache writes cost 1.25 times the input rate for 5 minutes and 2 times for 1 hour on every
 /// model; cache reads have their own rate per model.
 enum ClaudePrices {

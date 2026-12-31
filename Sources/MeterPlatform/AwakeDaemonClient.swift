@@ -70,7 +70,7 @@ public struct AwakeDaemonClient: Sendable {
     }
 
     /// Makes macOS forget the daemon. This ends one that runs, which lets the Mac sleep first.
-    /// macOS can still know it for a moment afterwards (``approval()``).
+    /// For a moment afterwards, macOS refuses to register it again.
     public func unregister() async throws {
         try await SMAppService.daemon(plistName: plist).unregister()
     }

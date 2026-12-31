@@ -162,25 +162,27 @@ import Testing
         #expect(daemon.calls == [.register, .stayAwake])
     }
 
-    /// The daemon of the old app still runs, and gives no valid answer. macOS refuses the new
-    /// one until it has forgotten the old one, a moment after it said so.
+    /// The daemon of the old app still runs, and gives no valid answer. macOS says that it has
+    /// forgotten it, but still refuses the new one for a moment.
     @Test func goesOnAfterAnUpdateOfTheApp() async {
         daemon.fail(FakeAwakeDaemon.NoAnswer())
-        daemon.unregisterLate()
+        daemon.refuseRegistration(times: 2)
         let awake = makeKeepAwake()
         await turnOn(awake)
         await waits(1) { timer.fire() }
-        #expect(daemon.calls == [.stayAwake, .unregister])
-        daemon.set(.notRegistered)
+        #expect(awake.status == .starting)
         await waits(1) { timer.fire() }
         #expect(awake.status == .awake)
-        #expect(daemon.calls == [.stayAwake, .unregister, .register, .stayAwake])
-        #expect(timer.intervals == [0.1, 0.1, 30])
+        #expect(
+            daemon.calls == [
+                .stayAwake, .unregister, .register, .register, .register, .stayAwake,
+            ])
+        #expect(timer.intervals == [0.25, 0.25, 30])
     }
 
-    @Test func doesNotWaitForeverUntilMacOSForgetsTheDaemon() async {
+    @Test func doesNotTryForeverToRegisterTheDaemonAgain() async {
         daemon.fail(FakeAwakeDaemon.NoAnswer())
-        daemon.unregisterLate()
+        daemon.refuseRegistration(times: .max)
         let awake = makeKeepAwake()
         await turnOn(awake)
         let reason = FakeAwakeDaemon.NotPermitted().localizedDescription
@@ -189,7 +191,8 @@ import Testing
             return awake.status == .failed(reason)
         }
         #expect(stops)
-        #expect(daemon.calls == [.stayAwake, .unregister, .register])
+        #expect(daemon.calls.count { $0 == .register } == 41)
+        #expect(!settings.settings.keepAwake.isOn)
     }
 
     @Test func turnsOffWithAReasonWhenItCannotStart() async throws {

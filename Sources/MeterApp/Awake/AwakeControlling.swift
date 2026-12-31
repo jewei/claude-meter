@@ -15,13 +15,13 @@ extension AwakeDaemonClient: AwakeControlling {}
 extension AwakeControlling {
     /// Registers the daemon again. This ends the one that runs, which lets the Mac sleep first.
     ///
-    /// macOS answers that it has unregistered a daemon a moment before it has, and until then it
-    /// refuses to register it. So this waits for that, but not forever.
+    /// Apple says that a daemon can be registered again as soon as it is unregistered. macOS 27.3
+    /// refuses that for up to a second, and ``approval()`` does not show it: it already answers
+    /// that macOS does not know the daemon. So this tries until macOS accepts it, for 10 s.
     func registerAgain(sleep: @Sendable (TimeInterval) async throws -> Void) async throws {
         try await unregister()
-        for _ in 1...30 {
-            guard await approval() != .notRegistered else { break }
-            try await sleep(0.1)
+        for _ in 1...40 {
+            do { return try await register() } catch { try await sleep(0.25) }
         }
         try await register()
     }

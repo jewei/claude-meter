@@ -6,6 +6,31 @@
         <description>Claude Meter release feed</description>
         <language>en</language>
         <item>
+            <title>Version 4.5.0</title>
+            <pubDate>Thu, 31 Dec 2026 18:32:43 +0000</pubDate>
+            <sparkle:version>450</sparkle:version>
+            <sparkle:shortVersionString>4.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:minimumUpdateVersion>295</sparkle:minimumUpdateVersion>
+            <sparkle:minimumAutoupdateVersion>400</sparkle:minimumAutoupdateVersion>
+            <description><![CDATA[
+<h3>Added</h3>
+<ul>
+<li>Keep awake: a card at the top of the popover keeps your Mac awake while it is plugged in, also with the lid shut. Choose 30 minutes to 4 hours, a time of day, or as long as Claude Code agents work. When you unplug your Mac, it sleeps as usual. With **Sleep sooner if agents finish**, it may sleep before the end time, 10 minutes after the last agent. A cup in the menu bar shows that your Mac is kept awake. When you shut the lid, the display turns off, and the screen locks as set in System Settings. It lets go when the Mac runs hot. macOS asks for your permission once, for the small background process that this needs.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>Token cost: Claude Opus 5.6, Fable 5.2, and Sonnet 5.6 now have a price, and so do GPT-6.3 Astra, GPT-6.2 Astra, and GPT-6.2 Sol. Their tokens were missing from the estimate. GPT-5.6 Sol now uses its current price.</li>
+</ul>
+            ]]></description>
+            <enclosure
+                url="https://github.com/jewei/claude-meter/releases/download/v4.5.0/ClaudeMeter-4.5.0.dmg"
+                sparkle:edSignature="70PWKHBuZDMKIov3MP/IkKMAHEG5HBLmWTaV9Nyt8MeEQhdnnZQchptJUAeLLAjeMqkedQ0491gQ0xhDY/4GCQ=="
+                length="6108372"
+                type="application/octet-stream"
+            />
+        </item>
+        <item>
             <title>Version 4.4.2</title>
             <pubDate>Thu, 10 Dec 2026 15:03:37 +0000</pubDate>
             <sparkle:version>442</sparkle:version>

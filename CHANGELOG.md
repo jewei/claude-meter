@@ -12,6 +12,8 @@ are in the `v3.1.3` tag.
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-31
+
 ### Added
 
 - Keep awake: a card at the top of the popover keeps your Mac awake while it is plugged in, also
@@ -282,7 +284,8 @@ core.
 - When Codex keeps its sign-in outside `auth.json`, a Codex CLI that cannot start its
   usage service asks you to update it.
 
-[Unreleased]: https://github.com/jewei/claude-meter/compare/v4.4.2...HEAD
+[Unreleased]: https://github.com/jewei/claude-meter/compare/v4.5.0...HEAD
+[4.5.0]: https://github.com/jewei/claude-meter/compare/v4.4.2...v4.5.0
 [4.4.2]: https://github.com/jewei/claude-meter/compare/v4.4.1...v4.4.2
 [4.4.1]: https://github.com/jewei/claude-meter/compare/v4.4.0...v4.4.1
 [4.4.0]: https://github.com/jewei/claude-meter/compare/v4.3.2...v4.4.0

@@ -11,15 +11,15 @@ final class FakeAwakeDaemon: AwakeControlling {
     }
 
     struct NoAnswer: Error {}
-    /// macOS still knows the daemon that the app registers.
+    /// macOS refuses to register the daemon.
     struct NotPermitted: Error {}
 
     private struct State: Sendable {
         var approval = AwakeDaemonClient.Approval.approved
         /// What macOS says after the app registered the daemon.
         var approvalAfterRegistration = AwakeDaemonClient.Approval.waiting
-        /// macOS says that it has unregistered the daemon before it has.
-        var unregistersLate = false
+        /// How many registrations macOS refuses after the app unregistered the daemon.
+        var refusals = 0
         /// The errors of the next requests to stay awake.
         var failures: [any Error] = []
         var gate: Gate?
@@ -35,8 +35,9 @@ final class FakeAwakeDaemon: AwakeControlling {
     func setApprovalAfterRegistration(_ approval: AwakeDaemonClient.Approval) {
         state.withLock { $0.approvalAfterRegistration = approval }
     }
-    /// The daemon stays known after it was unregistered, until the test changes the approval.
-    func unregisterLate() { state.withLock { $0.unregistersLate = true } }
+    /// macOS refuses the next `count` registrations, although it says that it does not know the
+    /// daemon.
+    func refuseRegistration(times count: Int) { state.withLock { $0.refusals = count } }
     func fail(_ failures: any Error...) { state.withLock { $0.failures = failures } }
     /// Holds the requests to stay awake until the gate opens.
     func hold(at gate: Gate) { state.withLock { $0.gate = gate } }
@@ -46,7 +47,10 @@ final class FakeAwakeDaemon: AwakeControlling {
     func register() async throws {
         let isAccepted = state.withLock { state in
             state.calls.append(.register)
-            guard state.approval == .notRegistered else { return false }
+            guard state.refusals == 0 else {
+                state.refusals -= 1
+                return false
+            }
             state.approval = state.approvalAfterRegistration
             return true
         }
@@ -56,7 +60,7 @@ final class FakeAwakeDaemon: AwakeControlling {
     func unregister() async throws {
         state.withLock {
             $0.calls.append(.unregister)
-            if !$0.unregistersLate { $0.approval = .notRegistered }
+            $0.approval = .notRegistered
         }
     }
 

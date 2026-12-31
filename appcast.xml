@@ -6,6 +6,27 @@
         <description>Claude Meter release feed</description>
         <language>en</language>
         <item>
+            <title>Version 4.5.1</title>
+            <pubDate>Thu, 31 Dec 2026 21:29:03 +0000</pubDate>
+            <sparkle:version>451</sparkle:version>
+            <sparkle:shortVersionString>4.5.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:minimumUpdateVersion>295</sparkle:minimumUpdateVersion>
+            <sparkle:minimumAutoupdateVersion>400</sparkle:minimumAutoupdateVersion>
+            <description><![CDATA[
+<h3>Fixed</h3>
+<ul>
+<li>Keep awake: it now stays on when Claude Meter updates. Before, an update turned it off with an error.</li>
+</ul>
+            ]]></description>
+            <enclosure
+                url="https://github.com/jewei/claude-meter/releases/download/v4.5.1/ClaudeMeter-4.5.1.dmg"
+                sparkle:edSignature="RNVhT1n5cx1UIlHmgFPkJsNTusqWOuIlhLv3n6nhNJLFpfxonBHUMqsZFws7/fx4TTwZwQoZNlM248MjPdj5Cg=="
+                length="6108169"
+                type="application/octet-stream"
+            />
+        </item>
+        <item>
             <title>Version 4.5.0</title>
             <pubDate>Thu, 31 Dec 2026 18:32:43 +0000</pubDate>
             <sparkle:version>450</sparkle:version>

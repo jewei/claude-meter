@@ -77,6 +77,28 @@ import Testing
         #expect(lids.map(\.isDisplayMissing) == display.map { !$0 })
     }
 
+    /// One cable can bring power and a display. The display shows up about 2 s after the power.
+    /// The Mac slept in between, after one look on battery or more.
+    @Test(arguments: [[0], [0, 60]], [true, false])
+    func waitsForADisplayThatComesWithThePower(looksOnBattery: [Int], hadDisplay: Bool) {
+        let charging = Lid(isShut: true)
+        var asleep = hadDisplay ? atTheDesk : charging
+        for second in looksOnBattery {
+            asleep = Lid(isShut: true, isOnBattery: true)
+                .after(asleep, at: Self.start + .seconds(second))
+        }
+        var lids: [Lid] = []
+        for second in [100, 105, 110] {
+            let lid = charging.after(lids.last ?? asleep, at: Self.start + .seconds(second))
+            lids.append(lid)
+        }
+        #expect(lids.map(\.isDisplayMissing) == [true, true, false])
+        // Only a charger came. Without a display before, this can be a DisplayLink desk.
+        #expect(lids.map(\.hidesDisplays) == [false, false, hadDisplay])
+        let docked = atTheDesk.after(lids[0], at: Self.start + .seconds(105))
+        #expect(!docked.hidesDisplays && !docked.isDisplayMissing)
+    }
+
     /// The lid was open when the display went, so the kernel answers when it shuts.
     @Test func theKernelDecidesWhenTheLidShuts() {
         let open = Lid(hasExternalDisplay: true)

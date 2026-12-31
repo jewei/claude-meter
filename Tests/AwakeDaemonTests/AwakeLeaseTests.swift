@@ -124,6 +124,28 @@ import Testing
         #expect(mac.takeActions() == [.mark, .turnOn, .turnOff, .removeMark, .sleep])
     }
 
+    /// Somebody swaps the charger for the cable of the display, so the power is gone for some
+    /// seconds. The display shows up a moment after the power.
+    @Test func aMacThatIsPluggedInAgainIsNotSentToSleep() {
+        let lease = makeLease()
+        _ = lease.renew(seconds: 120, now: at(0))
+        mac.lid = Lid(isShut: true, hasExternalDisplay: true)
+        lease.check(now: at(5))
+        mac.lid.hasExternalDisplay = false
+        for second in [10.0, 15, 20] { lease.check(now: at(second)) }
+        #expect(mac.takeActions() == [.mark, .turnOn])
+        mac.lid.isOnBattery = true
+        lease.check(now: at(25))
+        #expect(mac.takeActions() == [.turnOff, .removeMark, .sleep])
+        mac.lid.isOnBattery = false
+        lease.check(now: at(30))
+        lease.check(now: at(35))
+        #expect(mac.takeActions() == [])
+        // It was only a charger, and the app did not go on.
+        lease.check(now: at(40))
+        #expect(mac.takeActions() == [.sleep])
+    }
+
     /// The kernel can still ignore a lid that shuts right after the switch is off.
     @Test func aLidThatShutsRightAfterwardsAlsoLeadsToSleep() {
         let lease = makeLease()

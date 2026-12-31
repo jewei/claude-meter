@@ -17,7 +17,7 @@ public struct Lid: Equatable, Sendable {
     public var kernelWantsSleep: Bool
     /// An external display went away while the lid was shut. Only ``after(_:at:)`` can tell.
     public private(set) var lostDisplay = false
-    /// Since when a display is missing that still counts.
+    /// Since when a display is missing that still counts as ``hasExternalDisplay``.
     private var displayMissingSince: ContinuousClock.Instant?
 
     public init(
@@ -51,13 +51,14 @@ public struct Lid: Equatable, Sendable {
         // The kernel answers when the lid shuts, so then nothing is in doubt.
         guard isShut, last.isShut, !hasExternalDisplay else { return self }
         var lid = self
-        lid.lostDisplay = last.lostDisplay
-        if last.hasExternalDisplay {
-            let since = last.displayMissingSince ?? now
-            let isGone = now - since >= Self.displayGrace
-            lid.lostDisplay = isGone
-            lid.hasExternalDisplay = !isGone
-            lid.displayMissingSince = isGone ? nil : since
+        let isMissingNow = last.hasExternalDisplay && !last.isDisplayMissing
+        lid.lostDisplay = last.lostDisplay || isMissingNow
+        // One cable can bring power and a display, which shows up a few seconds later.
+        let isPluggedInNow = last.isOnBattery && !isOnBattery
+        let since = isMissingNow || isPluggedInNow ? now : last.displayMissingSince
+        if let since, now - since < Self.displayGrace {
+            lid.hasExternalDisplay = true
+            lid.displayMissingSince = since
         }
         return lid
     }

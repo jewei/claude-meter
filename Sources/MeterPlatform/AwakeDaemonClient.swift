@@ -69,11 +69,10 @@ public struct AwakeDaemonClient: Sendable {
         }
     }
 
-    /// Registers the daemon again. macOS may refuse to start the daemon of an updated app
-    /// until then. This ends a running daemon, which lets the Mac sleep first.
-    public func registerAgain() async throws {
+    /// Makes macOS forget the daemon. This ends one that runs, which lets the Mac sleep first.
+    /// macOS can still know it for a moment afterwards (``approval()``).
+    public func unregister() async throws {
         try await SMAppService.daemon(plistName: plist).unregister()
-        try await register()
     }
 
     /// Opens System Settings where the user allows the daemon.

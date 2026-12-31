@@ -162,13 +162,34 @@ import Testing
         #expect(daemon.calls == [.register, .stayAwake])
     }
 
-    /// macOS may not start the daemon of an updated app until it is registered again.
-    @Test func registersADaemonThatDoesNotAnswerAgain() async {
+    /// The daemon of the old app still runs, and gives no valid answer. macOS refuses the new
+    /// one until it has forgotten the old one, a moment after it said so.
+    @Test func goesOnAfterAnUpdateOfTheApp() async {
         daemon.fail(FakeAwakeDaemon.NoAnswer())
+        daemon.unregisterLate()
         let awake = makeKeepAwake()
         await turnOn(awake)
+        await waits(1) { timer.fire() }
+        #expect(daemon.calls == [.stayAwake, .unregister])
+        daemon.set(.notRegistered)
+        await waits(1) { timer.fire() }
         #expect(awake.status == .awake)
-        #expect(daemon.calls == [.stayAwake, .registerAgain, .stayAwake])
+        #expect(daemon.calls == [.stayAwake, .unregister, .register, .stayAwake])
+        #expect(timer.intervals == [0.1, 0.1, 30])
+    }
+
+    @Test func doesNotWaitForeverUntilMacOSForgetsTheDaemon() async {
+        daemon.fail(FakeAwakeDaemon.NoAnswer())
+        daemon.unregisterLate()
+        let awake = makeKeepAwake()
+        await turnOn(awake)
+        let reason = FakeAwakeDaemon.NotPermitted().localizedDescription
+        let stops = await waitUntil {
+            timer.fire()
+            return awake.status == .failed(reason)
+        }
+        #expect(stops)
+        #expect(daemon.calls == [.stayAwake, .unregister, .register])
     }
 
     @Test func turnsOffWithAReasonWhenItCannotStart() async throws {
@@ -204,7 +225,7 @@ import Testing
         #expect(awake.status == .awake)
         await check()
         #expect(awake.status == .awake)
-        #expect(!daemon.calls.contains(.registerAgain))
+        #expect(!daemon.calls.contains(.unregister))
         #expect(!daemon.calls.contains(.letSleep))
     }
 

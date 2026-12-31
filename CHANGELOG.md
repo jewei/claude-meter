@@ -12,6 +12,11 @@ are in the `v3.1.3` tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep awake: it goes on after an update of Claude Meter. It stopped with an error when it was on
+  during the update.
+
 ## [4.5.0] - 2026-12-31
 
 ### Added
